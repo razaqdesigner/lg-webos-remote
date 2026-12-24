@@ -30,21 +30,34 @@ export interface WebOSClientCallbacks {
   onVolumeInfo?: (volume: number, muted: boolean) => void;
   onChannelInfo?: (channelNumber: string, channelName: string) => void;
   onForegroundApp?: (appId: string) => void;
+  onLog?: (entry: string) => void;
 }
 
 const REQUEST_TIMEOUT_MS = 8000;
+const CONNECT_TIMEOUT_MS = 7000;
 
 export class LGWebOSClient {
   private ws: WebSocket | null = null;
   private pointerWs: WebSocket | null = null;
   private activeProfile: TVProfile | null = null;
   private messageCounter = 1;
+  private registerMsgId: string | null = null;
+  private connectTimer: ReturnType<typeof setTimeout> | null = null;
   private pendingRequests = new Map<string, PendingRequest>();
   private callbacks: WebOSClientCallbacks;
   private pointerReady = false;
 
   constructor(callbacks: WebOSClientCallbacks) {
     this.callbacks = callbacks;
+  }
+
+  private log(entry: string): void {
+    const time = new Date().toLocaleTimeString([], {
+      hour: '2-digit',
+      minute: '2-digit',
+      second: '2-digit',
+    });
+    this.callbacks.onLog?.(`[${time}] ${entry}`);
   }
 
   public isConnected(): boolean {
@@ -56,16 +69,32 @@ export class LGWebOSClient {
     this.activeProfile = profile;
     const url = buildWebOSUrl(profile);
 
-    this.callbacks.onStatusChange('connecting', `Connecting to ${profile.ip}:${profile.port}...`);
+    this.log(`Opening WebSocket -> ${url}`);
+    this.callbacks.onStatusChange('connecting', `Connecting to ${url}...`);
 
     try {
       const socket = new WebSocket(url);
       this.ws = socket;
 
+      this.connectTimer = setTimeout(() => {
+        if (this.ws !== socket || socket.readyState === WebSocket.OPEN) return;
+        this.log(`Connection timed out after ${CONNECT_TIMEOUT_MS / 1000}s on ${url}`);
+        this.cleanupSockets();
+        this.callbacks.onStatusChange(
+          'error',
+          `Timed out reaching ${url}. Check TV IP, same Wi-Fi, or try toggling Port 3000/3001.`
+        );
+      }, CONNECT_TIMEOUT_MS);
+
       socket.onopen = () => {
         if (this.ws !== socket) return;
+        this.clearConnectTimer();
         const regId = this.nextId('reg');
+        this.registerMsgId = regId;
         const registerMsg = buildRegisterMessage(regId, profile.clientKey);
+        this.log(
+          `Socket open. Sending register (${profile.clientKey ? 'with saved key' : 'new PROMPT pairing'})`
+        );
         this.callbacks.onStatusChange(
           'pairing',
           profile.clientKey
@@ -79,25 +108,40 @@ export class LGWebOSClient {
         if (this.ws !== socket) return;
         const data = typeof event.data === 'string' ? event.data : '';
         const msg = parseSSAPMessage(data);
-        if (!msg) return;
+        if (!msg) {
+          this.log(`Unparsed TV message: ${data.slice(0, 120)}`);
+          return;
+        }
         this.handleMessage(msg);
       };
 
-      socket.onerror = () => {
+      socket.onerror = (event) => {
         if (this.ws !== socket) return;
-        this.callbacks.onStatusChange(
-          'error',
-          `Could not reach ${profile.ip}:${profile.port}. Check TV Wi-Fi, IP address, and "LG Connect Apps" setting.`
-        );
+        this.clearConnectTimer();
+        const maybeErr = event as unknown as { message?: unknown };
+        const detail =
+          typeof maybeErr?.message === 'string'
+            ? maybeErr.message
+            : 'WebSocket network/TLS error';
+        this.log(`Socket error: ${detail}`);
+        const tlsHint = profile.secure
+          ? ' (Port 3001 uses a self-signed TV cert which Expo Go may reject — try Port 3000 first.)'
+          : ' (Check TV IP, same Wi-Fi, and "TV On With Mobile" / "LG Connect Apps".)';
+        this.callbacks.onStatusChange('error', `${detail}${tlsHint}`);
       };
 
-      socket.onclose = () => {
+      socket.onclose = (event) => {
         if (this.ws !== socket) return;
+        this.clearConnectTimer();
+        const reason = event?.reason ? ` (${event.reason})` : '';
+        this.log(`Socket closed: code ${event?.code ?? '?'}${reason}`);
         this.cleanupSockets();
-        this.callbacks.onStatusChange('disconnected', 'Disconnected from TV');
+        this.callbacks.onStatusChange('disconnected', `Disconnected (code ${event?.code ?? '?'})`);
       };
     } catch (err) {
+      this.clearConnectTimer();
       const reason = err instanceof Error ? err.message : 'Failed to open WebSocket';
+      this.log(`Connect exception: ${reason}`);
       this.callbacks.onStatusChange('error', reason);
     }
   }
@@ -107,7 +151,16 @@ export class LGWebOSClient {
     this.activeProfile = null;
   }
 
+  private clearConnectTimer(): void {
+    if (this.connectTimer) {
+      clearTimeout(this.connectTimer);
+      this.connectTimer = null;
+    }
+  }
+
   private cleanupSockets(): void {
+    this.clearConnectTimer();
+    this.registerMsgId = null;
     this.pointerReady = false;
     if (this.pointerWs) {
       try {
@@ -139,10 +192,13 @@ export class LGWebOSClient {
 
   private handleMessage(msg: SSAPMessage): void {
     if (msg.type === 'registered') {
+      this.registerMsgId = null;
       const clientKey =
         msg.payload && typeof msg.payload['client-key'] === 'string'
           ? (msg.payload['client-key'] as string)
           : undefined;
+
+      this.log(`Paired & registered!${clientKey ? ' (client-key saved)' : ''}`);
 
       if (clientKey && this.activeProfile) {
         this.callbacks.onClientKeyReceived(this.activeProfile.id, clientKey);
@@ -154,6 +210,23 @@ export class LGWebOSClient {
       return;
     }
 
+    if (msg.type === 'response' && msg.id && msg.id === this.registerMsgId) {
+      const pairingType = msg.payload?.pairingType;
+      this.log(`TV waiting for confirmation (${String(pairingType ?? 'PROMPT')})`);
+      this.callbacks.onStatusChange(
+        'pairing',
+        'Pairing popup shown on TV — press Accept with your TV remote'
+      );
+      return;
+    }
+
+    if (msg.type === 'error' && msg.id && msg.id === this.registerMsgId) {
+      const errText = msg.error || 'Pairing rejected by TV';
+      this.log(`Pairing error from TV: ${errText}`);
+      this.callbacks.onStatusChange('error', `TV rejected pairing: ${errText}`);
+      return;
+    }
+
     if (msg.type === 'response' && msg.id && this.pendingRequests.has(msg.id)) {
       const pending = this.pendingRequests.get(msg.id)!;
       clearTimeout(pending.timer);
@@ -162,11 +235,15 @@ export class LGWebOSClient {
       return;
     }
 
-    if (msg.type === 'error' && msg.id && this.pendingRequests.has(msg.id)) {
-      const pending = this.pendingRequests.get(msg.id)!;
-      clearTimeout(pending.timer);
-      this.pendingRequests.delete(msg.id);
-      pending.reject(new Error(msg.error || 'TV returned an error'));
+    if (msg.type === 'error') {
+      const errText = msg.error || 'TV returned an error';
+      this.log(`TV error (${msg.id ?? 'no-id'}): ${errText}`);
+      if (msg.id && this.pendingRequests.has(msg.id)) {
+        const pending = this.pendingRequests.get(msg.id)!;
+        clearTimeout(pending.timer);
+        this.pendingRequests.delete(msg.id);
+        pending.reject(new Error(errText));
+      }
     }
   }
 
@@ -203,6 +280,7 @@ export class LGWebOSClient {
       ptr.onopen = () => {
         if (this.pointerWs === ptr) {
           this.pointerReady = true;
+          this.log('Pointer input socket ready (D-Pad & Magic Trackpad enabled)');
         }
       };
       ptr.onclose = () => {
@@ -216,8 +294,10 @@ export class LGWebOSClient {
           this.pointerReady = false;
         }
       };
-    } catch {
-      // Pointer socket is optional fallback; SSAP requests still work
+    } catch (err) {
+      this.log(
+        `Pointer socket unavailable: ${err instanceof Error ? err.message : 'permission denied'}`
+      );
     }
   }
 
@@ -261,7 +341,6 @@ export class LGWebOSClient {
       this.pointerWs.send(encodePointerButton(button));
       return true;
     }
-    // Re-init pointer socket opportunistically for next press
     if (this.isConnected()) {
       void this.initPointerSocket();
     }

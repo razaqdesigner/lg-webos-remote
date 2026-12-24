@@ -12,9 +12,12 @@ export const DevicesScreen: React.FC = () => {
     status,
     statusMessage,
     demoMode,
+    connectionLogs,
     selectTV,
     addTV,
     deleteTV,
+    clearPairingKey,
+    clearLogs,
     connectActiveTV,
     disconnectTV,
     toggleDemoMode,
@@ -95,6 +98,11 @@ export const DevicesScreen: React.FC = () => {
                   {tv.clientKey ? ' · Paired' : ' · Not paired yet'}
                 </Text>
               </View>
+              {tv.clientKey && (
+                <Pressable style={styles.trashBtn} onPress={() => clearPairingKey(tv.id)}>
+                  <Ionicons name="key-outline" size={18} color={colors.warning} />
+                </Pressable>
+              )}
               {tvs.length > 1 && (
                 <Pressable style={styles.trashBtn} onPress={() => deleteTV(tv.id)}>
                   <Ionicons name="trash-outline" size={18} color={colors.textMuted} />
@@ -118,6 +126,25 @@ export const DevicesScreen: React.FC = () => {
           )}
         </View>
       </View>
+
+      {/* Live Connection Diagnostics Log */}
+      {connectionLogs.length > 0 && (
+        <View style={styles.card}>
+          <View style={styles.switchRow}>
+            <Text style={styles.cardTitle}>Connection Log</Text>
+            <Pressable onPress={clearLogs}>
+              <Text style={styles.clearText}>Clear</Text>
+            </Pressable>
+          </View>
+          <View style={styles.logBox}>
+            {connectionLogs.slice(0, 8).map((entry, idx) => (
+              <Text key={`${idx}_${entry.slice(0, 12)}`} style={styles.logLine}>
+                {entry}
+              </Text>
+            ))}
+          </View>
+        </View>
+      )}
 
       {/* Add TV Form */}
       <View style={styles.card}>
@@ -336,5 +363,23 @@ const styles = StyleSheet.create({
     color: colors.textSecondary,
     fontSize: 13,
     lineHeight: 19,
+  },
+  clearText: {
+    color: colors.textMuted,
+    fontSize: 12,
+    fontWeight: '600',
+  },
+  logBox: {
+    backgroundColor: colors.bg,
+    borderRadius: radius.md,
+    borderWidth: 1,
+    borderColor: colors.borderSubtle,
+    padding: spacing.md,
+    gap: 5,
+  },
+  logLine: {
+    color: colors.textSecondary,
+    fontSize: 11,
+    fontFamily: 'monospace',
   },
 });

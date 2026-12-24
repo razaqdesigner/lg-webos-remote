@@ -80,19 +80,6 @@ export function buildRegisterMessage(id: string, clientKey?: string): SSAPMessag
     manifest: {
       manifestVersion: 1,
       appVersion: '1.1',
-      signed: {
-        created: '20140509',
-        appId: 'com.lge.test',
-        vendorId: 'com.lge',
-        localizedAppNames: {
-          '': 'LG WebOS Remote',
-        },
-        localizedVendorNames: {
-          '': 'LG Remote App',
-        },
-        permissions: [...LG_WEBOS_PERMISSIONS],
-        serial: '2f930e2d2cfe083771f68e4fe7bb07',
-      },
       permissions: [...LG_WEBOS_PERMISSIONS],
     },
   };

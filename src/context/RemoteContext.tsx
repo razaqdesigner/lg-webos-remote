@@ -56,10 +56,13 @@ interface RemoteContextValue {
   tvState: TVState;
   apps: WebOSApp[];
   inputs: WebOSInput[];
+  connectionLogs: string[];
   selectTV: (id: string) => void;
   addTV: (tv: Omit<TVProfile, 'id'>) => void;
   updateTV: (tv: TVProfile) => void;
   deleteTV: (id: string) => void;
+  clearPairingKey: (id: string) => void;
+  clearLogs: () => void;
   connectActiveTV: () => void;
   disconnectTV: () => void;
   toggleDemoMode: (enabled: boolean) => void;
@@ -102,6 +105,7 @@ export const RemoteProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   const [tvState, setTvState] = useState<TVState>(INITIAL_TV_STATE);
   const [apps, setApps] = useState<WebOSApp[]>(POPULAR_LG_APPS);
   const [inputs, setInputs] = useState<WebOSInput[]>(DEFAULT_DEMO_INPUTS);
+  const [connectionLogs, setConnectionLogs] = useState<string[]>([]);
 
   const clientRef = useRef<LGWebOSClient | null>(null);
 
@@ -158,6 +162,9 @@ export const RemoteProvider: React.FC<{ children: React.ReactNode }> = ({ childr
           activeAppId: appId,
           activeAppName: POPULAR_LG_APPS.find((a) => a.id === appId)?.title ?? appId,
         }));
+      },
+      onLog: (entry) => {
+        setConnectionLogs((prev) => [entry, ...prev].slice(0, 25));
       },
     });
 
@@ -243,6 +250,20 @@ export const RemoteProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       setActiveTVId((curr) => (curr === id ? next[0].id : curr));
       return next;
     });
+  }, []);
+
+  const clearPairingKey = useCallback((id: string) => {
+    setTvs((prev) => {
+      const updated = prev.map((item) =>
+        item.id === id ? { ...item, clientKey: undefined } : item
+      );
+      void saveTVs(updated);
+      return updated;
+    });
+  }, []);
+
+  const clearLogs = useCallback(() => {
+    setConnectionLogs([]);
   }, []);
 
   const refreshAppsAndInputs = useCallback(async () => {
@@ -471,10 +492,13 @@ export const RemoteProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       tvState,
       apps,
       inputs,
+      connectionLogs,
       selectTV,
       addTV,
       updateTV,
       deleteTV,
+      clearPairingKey,
+      clearLogs,
       connectActiveTV,
       disconnectTV,
       toggleDemoMode,
@@ -510,10 +534,13 @@ export const RemoteProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       tvState,
       apps,
       inputs,
+      connectionLogs,
       selectTV,
       addTV,
       updateTV,
       deleteTV,
+      clearPairingKey,
+      clearLogs,
       connectActiveTV,
       disconnectTV,
       toggleDemoMode,
