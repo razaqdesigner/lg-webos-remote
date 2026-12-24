@@ -1,0 +1,183 @@
+import type { PointerButton, SSAPMessage, TVProfile } from '../types/webos';
+
+export const LG_WEBOS_PERMISSIONS = [
+  'LAUNCH',
+  'LAUNCH_WEBAPP',
+  'APP_TO_APP',
+  'CLOSE',
+  'TEST_OPEN',
+  'TEST_PROTECTED',
+  'CONTROL_AUDIO',
+  'CONTROL_DISPLAY',
+  'CONTROL_INPUT_JOYSTICK',
+  'CONTROL_INPUT_MEDIA_RECORDING',
+  'CONTROL_INPUT_MEDIA_PLAYBACK',
+  'CONTROL_INPUT_TV',
+  'CONTROL_POWER',
+  'READ_APP_STATUS',
+  'READ_CURRENT_CHANNEL',
+  'READ_INPUT_DEVICE_LIST',
+  'READ_NETWORK_STATE',
+  'READ_RUNNING_APPS',
+  'READ_TV_CHANNEL_LIST',
+  'WRITE_NOTIFICATION_TOAST',
+  'READ_POWER_STATE',
+  'READ_COUNTRY_INFO',
+  'READ_INSTALLED_APPS',
+  'CONTROL_MOUSE_AND_KEYBOARD',
+] as const;
+
+export const SSAP_URIS = {
+  VOLUME_UP: 'ssap://audio/volumeUp',
+  VOLUME_DOWN: 'ssap://audio/volumeDown',
+  GET_VOLUME: 'ssap://audio/getVolume',
+  SET_VOLUME: 'ssap://audio/setVolume',
+  SET_MUTE: 'ssap://audio/setMute',
+
+  CHANNEL_UP: 'ssap://tv/channelUp',
+  CHANNEL_DOWN: 'ssap://tv/channelDown',
+  GET_CURRENT_CHANNEL: 'ssap://tv/getCurrentChannel',
+  GET_EXTERNAL_INPUTS: 'ssap://tv/getExternalInputList',
+  SWITCH_INPUT: 'ssap://tv/switchInput',
+
+  MEDIA_PLAY: 'ssap://media.controls/play',
+  MEDIA_PAUSE: 'ssap://media.controls/pause',
+  MEDIA_STOP: 'ssap://media.controls/stop',
+  MEDIA_REWIND: 'ssap://media.controls/rewind',
+  MEDIA_FAST_FORWARD: 'ssap://media.controls/fastForward',
+
+  POWER_OFF: 'ssap://system/turnOff',
+  CREATE_TOAST: 'ssap://system.notifications/createToast',
+
+  LIST_LAUNCH_POINTS: 'ssap://com.webos.applicationManager/listLaunchPoints',
+  LAUNCH_APP: 'ssap://system.launcher/launch',
+  GET_FOREGROUND_APP: 'ssap://com.webos.applicationManager/getForegroundAppInfo',
+
+  GET_POINTER_SOCKET: 'ssap://com.webos.service.networkinput/getPointerInputSocket',
+
+  IME_INSERT_TEXT: 'ssap://com.webos.service.ime/insertText',
+  IME_SEND_ENTER: 'ssap://com.webos.service.ime/sendEnterKey',
+  IME_DELETE_CHARS: 'ssap://com.webos.service.ime/deleteCharacters',
+} as const;
+
+/**
+ * Build the WebSocket URL for an LG WebOS TV.
+ */
+export function buildWebOSUrl(profile: Pick<TVProfile, 'ip' | 'port' | 'secure'>): string {
+  const protocol = profile.secure ? 'wss' : 'ws';
+  const cleanIp = profile.ip.trim();
+  const port = profile.port || (profile.secure ? 3001 : 3000);
+  return `${protocol}://${cleanIp}:${port}`;
+}
+
+/**
+ * Build the SSAP pairing/registration handshake message.
+ */
+export function buildRegisterMessage(id: string, clientKey?: string): SSAPMessage {
+  const payload: Record<string, unknown> = {
+    forcePairing: false,
+    pairingType: 'PROMPT',
+    manifest: {
+      manifestVersion: 1,
+      appVersion: '1.1',
+      signed: {
+        created: '20140509',
+        appId: 'com.lge.test',
+        vendorId: 'com.lge',
+        localizedAppNames: {
+          '': 'LG WebOS Remote',
+        },
+        localizedVendorNames: {
+          '': 'LG Remote App',
+        },
+        permissions: [...LG_WEBOS_PERMISSIONS],
+        serial: '2f930e2d2cfe083771f68e4fe7bb07',
+      },
+      permissions: [...LG_WEBOS_PERMISSIONS],
+    },
+  };
+
+  if (clientKey && clientKey.trim().length > 0) {
+    payload['client-key'] = clientKey.trim();
+  }
+
+  return {
+    id,
+    type: 'register',
+    payload,
+  };
+}
+
+/**
+ * Build a standard SSAP command request frame.
+ */
+export function buildRequestMessage(
+  id: string,
+  uri: string,
+  payload?: Record<string, unknown>
+): SSAPMessage {
+  return {
+    id,
+    type: 'request',
+    uri,
+    ...(payload ? { payload } : {}),
+  };
+}
+
+/**
+ * Encode a button press for the LG WebOS Pointer Input Socket.
+ */
+export function encodePointerButton(button: PointerButton): string {
+  return `type:button\nname:${button}\n\n`;
+}
+
+/**
+ * Encode a cursor move delta for the LG WebOS Pointer Input Socket (Magic Remote trackpad).
+ */
+export function encodePointerMove(dx: number, dy: number, down = false): string {
+  const roundedDx = Math.round(dx);
+  const roundedDy = Math.round(dy);
+  return `type:move\ndx:${roundedDx}\ndy:${roundedDy}\ndown:${down ? 1 : 0}\n\n`;
+}
+
+/**
+ * Encode a click event for the LG WebOS Pointer Input Socket.
+ */
+export function encodePointerClick(): string {
+  return 'type:click\n\n';
+}
+
+/**
+ * Encode a scroll event for the LG WebOS Pointer Input Socket.
+ */
+export function encodePointerScroll(dx: number, dy: number): string {
+  return `type:scroll\ndx:${Math.round(dx)}\ndy:${Math.round(dy)}\n\n`;
+}
+
+/**
+ * Safely parse an incoming SSAP JSON message.
+ */
+export function parseSSAPMessage(raw: string): SSAPMessage | null {
+  try {
+    const parsed = JSON.parse(raw);
+    if (parsed && typeof parsed === 'object' && typeof parsed.type === 'string') {
+      return parsed as SSAPMessage;
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Basic IPv4 validation for user-entered TV IP addresses.
+ */
+export function isValidIPv4(ip: string): boolean {
+  const parts = ip.trim().split('.');
+  if (parts.length !== 4) return false;
+  return parts.every((part) => {
+    if (!/^\d{1,3}$/.test(part)) return false;
+    const num = Number(part);
+    return num >= 0 && num <= 255;
+  });
+}

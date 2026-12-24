@@ -1,0 +1,71 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import {
+  buildRegisterMessage,
+  buildRequestMessage,
+  buildWebOSUrl,
+  encodePointerButton,
+  encodePointerClick,
+  encodePointerMove,
+  encodePointerScroll,
+  isValidIPv4,
+  parseSSAPMessage,
+  SSAP_URIS,
+} from '../src/services/webosProtocol.ts';
+
+test('buildWebOSUrl formats ws and wss URLs with default ports', () => {
+  assert.equal(
+    buildWebOSUrl({ ip: '192.168.1.50', port: 3000, secure: false }),
+    'ws://192.168.1.50:3000'
+  );
+  assert.equal(
+    buildWebOSUrl({ ip: ' 10.0.0.15 ', port: 3001, secure: true }),
+    'wss://10.0.0.15:3001'
+  );
+});
+
+test('buildRegisterMessage includes manifest permissions and optional client-key', () => {
+  const firstPair = buildRegisterMessage('reg_1');
+  assert.equal(firstPair.type, 'register');
+  assert.equal(firstPair.id, 'reg_1');
+  assert.equal(firstPair.payload?.pairingType, 'PROMPT');
+  assert.equal('client-key' in (firstPair.payload ?? {}), false);
+
+  const reconnect = buildRegisterMessage('reg_2', 'abc123key');
+  assert.equal(reconnect.payload?.['client-key'], 'abc123key');
+});
+
+test('buildRequestMessage constructs SSAP request frames', () => {
+  const frame = buildRequestMessage('cmd_5', SSAP_URIS.SET_MUTE, { mute: true });
+  assert.deepEqual(frame, {
+    id: 'cmd_5',
+    type: 'request',
+    uri: 'ssap://audio/setMute',
+    payload: { mute: true },
+  });
+});
+
+test('pointer socket encoders produce valid LG WebOS text frames', () => {
+  assert.equal(encodePointerButton('HOME'), 'type:button\nname:HOME\n\n');
+  assert.equal(encodePointerMove(12.6, -4.2), 'type:move\ndx:13\ndy:-4\ndown:0\n\n');
+  assert.equal(encodePointerClick(), 'type:click\n\n');
+  assert.equal(encodePointerScroll(0, 120), 'type:scroll\ndx:0\ndy:120\n\n');
+});
+
+test('parseSSAPMessage parses valid JSON and rejects malformed payloads', () => {
+  const msg = parseSSAPMessage(
+    JSON.stringify({ type: 'registered', id: 'reg_1', payload: { 'client-key': 'k1' } })
+  );
+  assert.equal(msg?.type, 'registered');
+  assert.equal(msg?.payload?.['client-key'], 'k1');
+  assert.equal(parseSSAPMessage('not-json'), null);
+  assert.equal(parseSSAPMessage('{}'), null);
+});
+
+test('isValidIPv4 validates local IPv4 addresses', () => {
+  assert.equal(isValidIPv4('192.168.1.50'), true);
+  assert.equal(isValidIPv4('10.0.0.1'), true);
+  assert.equal(isValidIPv4('256.0.0.1'), false);
+  assert.equal(isValidIPv4('192.168.1'), false);
+  assert.equal(isValidIPv4('tv.local'), false);
+});
