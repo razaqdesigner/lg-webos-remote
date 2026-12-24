@@ -12,6 +12,7 @@ export interface TVProfile {
   ip: string;
   port: number;
   secure: boolean;
+  bridgeUrl?: string;
   macAddress?: string;
   clientKey?: string;
   lastConnectedAt?: string;

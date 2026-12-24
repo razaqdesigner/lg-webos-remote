@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
+  buildBridgedUrl,
   buildRegisterMessage,
   buildRequestMessage,
   buildWebOSUrl,
@@ -21,6 +22,17 @@ test('buildWebOSUrl formats ws and wss URLs with default ports', () => {
   assert.equal(
     buildWebOSUrl({ ip: ' 10.0.0.15 ', port: 3001, secure: true }),
     'wss://10.0.0.15:3001'
+  );
+});
+
+test('buildBridgedUrl wraps target URL through local bridge when configured', () => {
+  assert.equal(
+    buildBridgedUrl('wss://192.168.1.88:3001'),
+    'wss://192.168.1.88:3001'
+  );
+  assert.equal(
+    buildBridgedUrl('wss://192.168.1.88:3001', '192.168.1.148:3030'),
+    'ws://192.168.1.148:3030/?target=wss%3A%2F%2F192.168.1.88%3A3001'
   );
 });
 

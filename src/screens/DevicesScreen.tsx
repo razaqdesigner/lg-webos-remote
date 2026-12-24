@@ -15,6 +15,7 @@ export const DevicesScreen: React.FC = () => {
     connectionLogs,
     selectTV,
     addTV,
+    updateTV,
     deleteTV,
     clearPairingKey,
     clearLogs,
@@ -26,7 +27,34 @@ export const DevicesScreen: React.FC = () => {
   const [name, setName] = useState('');
   const [ip, setIp] = useState('');
   const [secure, setSecure] = useState(false);
+  const [bridgeInput, setBridgeInput] = useState(activeTV?.bridgeUrl ?? '');
   const [formError, setFormError] = useState<string | null>(null);
+
+  const handleEnableBridge = () => {
+    if (!activeTV) return;
+    const cleanBridge = bridgeInput.trim();
+    if (!cleanBridge) return;
+    const updated = {
+      ...activeTV,
+      secure: true,
+      port: 3001,
+      bridgeUrl: cleanBridge,
+    };
+    updateTV(updated);
+    connectActiveTV(updated);
+  };
+
+  const handleDisableBridge = () => {
+    if (!activeTV) return;
+    const updated = {
+      ...activeTV,
+      secure: false,
+      port: 3000,
+      bridgeUrl: undefined,
+    };
+    setBridgeInput('');
+    updateTV(updated);
+  };
 
   const handleAddTV = () => {
     const trimmedName = name.trim() || 'LG WebOS TV';
@@ -95,6 +123,7 @@ export const DevicesScreen: React.FC = () => {
                 <Text style={styles.tvName}>{tv.name}</Text>
                 <Text style={styles.tvMeta}>
                   {tv.secure ? 'wss' : 'ws'}://{tv.ip}:{tv.port}
+                  {tv.bridgeUrl ? ` · Bridge (${tv.bridgeUrl})` : ''}
                   {tv.clientKey ? ' · Paired' : ' · Not paired yet'}
                 </Text>
               </View>
@@ -113,7 +142,7 @@ export const DevicesScreen: React.FC = () => {
         })}
 
         <View style={styles.actionRow}>
-          <Pressable style={styles.primaryBtn} onPress={connectActiveTV}>
+          <Pressable style={styles.primaryBtn} onPress={() => connectActiveTV()}>
             <Ionicons name="wifi" size={17} color="#fff" />
             <Text style={styles.primaryBtnText}>
               {status === 'connected' ? 'Reconnect TV' : 'Connect & Pair'}
@@ -122,6 +151,35 @@ export const DevicesScreen: React.FC = () => {
           {status !== 'disconnected' && !demoMode && (
             <Pressable style={styles.secondaryBtn} onPress={disconnectTV}>
               <Text style={styles.secondaryBtnText}>Disconnect</Text>
+            </Pressable>
+          )}
+        </View>
+      </View>
+
+      {/* Local PC Bridge Card for webOS 22+ (Port 3001 Self-Signed WSS) */}
+      <View style={styles.card}>
+        <Text style={styles.cardTitle}>Local PC Bridge (For Port 3001 / webOS 22+)</Text>
+        <Text style={styles.cardSub}>
+          If Port 3000 resets, run &quot;npm run bridge&quot; on your PC and enter the Bridge Address
+          shown in your terminal (e.g. 192.168.1.148:3030).
+        </Text>
+        <TextInput
+          style={styles.input}
+          placeholder="PC Bridge Address (e.g. 192.168.1.148:3030)"
+          placeholderTextColor={colors.textMuted}
+          value={bridgeInput}
+          onChangeText={setBridgeInput}
+          autoCapitalize="none"
+          autoCorrect={false}
+        />
+        <View style={styles.actionRow}>
+          <Pressable style={styles.primaryBtn} onPress={handleEnableBridge}>
+            <Ionicons name="shield-checkmark-outline" size={17} color="#fff" />
+            <Text style={styles.primaryBtnText}>Connect via Bridge (3001)</Text>
+          </Pressable>
+          {activeTV?.bridgeUrl && (
+            <Pressable style={styles.secondaryBtn} onPress={handleDisableBridge}>
+              <Text style={styles.secondaryBtnText}>Direct</Text>
             </Pressable>
           )}
         </View>

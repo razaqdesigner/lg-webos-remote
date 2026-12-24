@@ -7,6 +7,7 @@ import {
   WebOSInput,
 } from '../types/webos';
 import {
+  buildBridgedUrl,
   buildRegisterMessage,
   buildRequestMessage,
   buildWebOSUrl,
@@ -67,10 +68,15 @@ export class LGWebOSClient {
   public connect(profile: TVProfile): void {
     this.disconnect();
     this.activeProfile = profile;
-    const url = buildWebOSUrl(profile);
+    const directUrl = buildWebOSUrl(profile);
+    const url = buildBridgedUrl(directUrl, profile.bridgeUrl);
 
-    this.log(`Opening WebSocket -> ${url}`);
-    this.callbacks.onStatusChange('connecting', `Connecting to ${url}...`);
+    this.log(
+      profile.bridgeUrl
+        ? `Opening via Bridge -> ${directUrl}`
+        : `Opening WebSocket -> ${directUrl}`
+    );
+    this.callbacks.onStatusChange('connecting', `Connecting to ${directUrl}...`);
 
     try {
       const socket = new WebSocket(url);
@@ -275,7 +281,8 @@ export class LGWebOSClient {
       const socketPath = typeof res.socketPath === 'string' ? res.socketPath : null;
       if (!socketPath) return;
 
-      const ptr = new WebSocket(socketPath);
+      const pointerUrl = buildBridgedUrl(socketPath, this.activeProfile?.bridgeUrl);
+      const ptr = new WebSocket(pointerUrl);
       this.pointerWs = ptr;
       ptr.onopen = () => {
         if (this.pointerWs === ptr) {

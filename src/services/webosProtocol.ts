@@ -71,6 +71,18 @@ export function buildWebOSUrl(profile: Pick<TVProfile, 'ip' | 'port' | 'secure'>
 }
 
 /**
+ * Wrap a target WebOS WebSocket URL through an optional local PC bridge
+ * (needed when LG webOS requires WSS on port 3001 with a self-signed cert).
+ */
+export function buildBridgedUrl(targetUrl: string, bridgeUrl?: string): string {
+  const raw = bridgeUrl?.trim();
+  if (!raw) return targetUrl;
+  const normalized = /^wss?:\/\//i.test(raw) ? raw : `ws://${raw}`;
+  const base = normalized.replace(/\/+$/, '');
+  return `${base}/?target=${encodeURIComponent(targetUrl)}`;
+}
+
+/**
  * Build the SSAP pairing/registration handshake message.
  */
 export function buildRegisterMessage(id: string, clientKey?: string): SSAPMessage {

@@ -63,7 +63,7 @@ interface RemoteContextValue {
   deleteTV: (id: string) => void;
   clearPairingKey: (id: string) => void;
   clearLogs: () => void;
-  connectActiveTV: () => void;
+  connectActiveTV: (overrideProfile?: TVProfile) => void;
   disconnectTV: () => void;
   toggleDemoMode: (enabled: boolean) => void;
   refreshAppsAndInputs: () => Promise<void>;
@@ -193,11 +193,15 @@ export const RemoteProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     }
   }, []);
 
-  const connectActiveTV = useCallback(() => {
-    if (!activeTV) return;
-    setDemoMode(false);
-    clientRef.current?.connect(activeTV);
-  }, [activeTV]);
+  const connectActiveTV = useCallback(
+    (overrideProfile?: TVProfile) => {
+      const target = overrideProfile ?? activeTV;
+      if (!target) return;
+      setDemoMode(false);
+      clientRef.current?.connect(target);
+    },
+    [activeTV]
+  );
 
   const disconnectTV = useCallback(() => {
     clientRef.current?.disconnect();

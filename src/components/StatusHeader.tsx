@@ -46,7 +46,11 @@ export const StatusHeader: React.FC<StatusHeaderProps> = ({ onOpenDevices }) => 
 
         <Pressable
           style={[styles.badge, { backgroundColor: statusMeta.bg }]}
-          onPress={status === 'disconnected' || status === 'error' ? connectActiveTV : onOpenDevices}
+          onPress={
+            status === 'disconnected' || status === 'error'
+              ? () => connectActiveTV()
+              : onOpenDevices
+          }
         >
           <Text style={[styles.badgeText, { color: statusMeta.color }]}>{statusMeta.label}</Text>
         </Pressable>
