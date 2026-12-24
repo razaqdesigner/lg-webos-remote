@@ -398,7 +398,15 @@ export class LGWebOSClient {
   public createToast = (message: string) =>
     this.sendRequest(SSAP_URIS.CREATE_TOAST, { message });
 
-  public launchApp = (id: string) => this.sendRequest(SSAP_URIS.LAUNCH_APP, { id });
+  public launchApp = (id: string, params?: Record<string, unknown>) =>
+    this.sendRequest(SSAP_URIS.LAUNCH_APP, params ? { id, params } : { id });
+
+  public searchYouTube = (query: string) =>
+    this.launchApp('youtube.leanback.v4', {
+      contentTarget: `https://www.youtube.com/tv#/results?search_query=${encodeURIComponent(
+        query.trim()
+      )}`,
+    });
 
   public insertText = (text: string, replace = 0) =>
     this.sendRequest(SSAP_URIS.IME_INSERT_TEXT, { text, replace });

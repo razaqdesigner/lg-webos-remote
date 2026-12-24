@@ -87,6 +87,7 @@ interface RemoteContextValue {
   launchApp: (app: WebOSApp) => void;
   switchInput: (input: WebOSInput) => void;
   sendText: (text: string) => void;
+  searchYouTube: (query: string) => void;
   sendEnter: () => void;
   sendBackspace: () => void;
   sendToast: (message: string) => void;
@@ -469,6 +470,20 @@ export const RemoteProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     [runLiveCommand]
   );
 
+  const searchYouTube = useCallback(
+    (query: string) => {
+      const clean = query.trim();
+      if (!clean) return;
+      setTvState((prev) => ({
+        ...prev,
+        activeAppId: 'youtube.leanback.v4',
+        activeAppName: 'YouTube',
+      }));
+      runLiveCommand(`YouTube search: "${clean}"`, (client) => client.searchYouTube(clean));
+    },
+    [runLiveCommand]
+  );
+
   const sendEnter = useCallback(
     () => runLiveCommand('Enter Key', (client) => client.sendEnterKey()),
     [runLiveCommand]
@@ -525,6 +540,7 @@ export const RemoteProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       launchApp,
       switchInput,
       sendText,
+      searchYouTube,
       sendEnter,
       sendBackspace,
       sendToast,
@@ -567,6 +583,7 @@ export const RemoteProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       launchApp,
       switchInput,
       sendText,
+      searchYouTube,
       sendEnter,
       sendBackspace,
       sendToast,

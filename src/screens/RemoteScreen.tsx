@@ -33,6 +33,7 @@ export const RemoteScreen: React.FC<RemoteScreenProps> = ({ onOpenInputs }) => {
     mediaFastForward,
     powerOff,
     sendText,
+    searchYouTube,
     sendEnter,
     sendBackspace,
     sendToast,
@@ -180,6 +181,7 @@ export const RemoteScreen: React.FC<RemoteScreenProps> = ({ onOpenInputs }) => {
         visible={keyboardOpen}
         onClose={() => setKeyboardOpen(false)}
         onSendText={sendText}
+        onSearchYouTube={searchYouTube}
         onSendEnter={sendEnter}
         onSendBackspace={sendBackspace}
         onSendToast={sendToast}

@@ -16,6 +16,7 @@ interface KeyboardModalProps {
   visible: boolean;
   onClose: () => void;
   onSendText: (text: string) => void;
+  onSearchYouTube: (query: string) => void;
   onSendEnter: () => void;
   onSendBackspace: () => void;
   onSendToast: (message: string) => void;
@@ -25,6 +26,7 @@ export const KeyboardModal: React.FC<KeyboardModalProps> = ({
   visible,
   onClose,
   onSendText,
+  onSearchYouTube,
   onSendEnter,
   onSendBackspace,
   onSendToast,
@@ -36,6 +38,13 @@ export const KeyboardModal: React.FC<KeyboardModalProps> = ({
     if (!text.trim()) return;
     onSendText(text);
     setText('');
+  };
+
+  const handleSearchYouTube = () => {
+    if (!text.trim()) return;
+    onSearchYouTube(text.trim());
+    setText('');
+    onClose();
   };
 
   const handleSendToast = () => {
@@ -63,7 +72,7 @@ export const KeyboardModal: React.FC<KeyboardModalProps> = ({
           <View style={styles.inputRow}>
             <TextInput
               style={styles.input}
-              placeholder="Type text to send to TV..."
+              placeholder="Type text or YouTube search..."
               placeholderTextColor={colors.textMuted}
               value={text}
               onChangeText={setText}
@@ -74,6 +83,15 @@ export const KeyboardModal: React.FC<KeyboardModalProps> = ({
               <Text style={styles.primaryBtnText}>Send</Text>
             </Pressable>
           </View>
+
+          <Pressable style={styles.youtubeBtn} onPress={handleSearchYouTube}>
+            <Ionicons name="logo-youtube" size={18} color="#FF0000" />
+            <Text style={styles.secondaryBtnText}>Search YouTube Directly</Text>
+          </Pressable>
+          <Text style={styles.hint}>
+            Note: YouTube&apos;s TV app ignores standard TV keyboard text — use Search YouTube
+            Directly or Magic Pad to pick letters.
+          </Text>
 
           <View style={styles.quickRow}>
             <Pressable style={styles.secondaryBtn} onPress={onSendBackspace}>
@@ -214,5 +232,21 @@ const styles = StyleSheet.create({
     height: 1,
     backgroundColor: colors.borderSubtle,
     marginVertical: 2,
+  },
+  youtubeBtn: {
+    height: 44,
+    borderRadius: radius.md,
+    backgroundColor: colors.surfaceElevated,
+    borderWidth: 1,
+    borderColor: colors.border,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+  },
+  hint: {
+    color: colors.textMuted,
+    fontSize: 11,
+    lineHeight: 15,
   },
 });
