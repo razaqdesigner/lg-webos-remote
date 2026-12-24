@@ -2,7 +2,8 @@ import React, { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
-import { RemoteProvider } from './src/context/RemoteContext';
+import { RemoteProvider, useRemote } from './src/context/RemoteContext';
+import { useHardwareVolumeButtons } from './src/hooks/useHardwareVolumeButtons';
 import { StatusHeader } from './src/components/StatusHeader';
 import { TabBar, TabKey } from './src/components/TabBar';
 import { RemoteScreen } from './src/screens/RemoteScreen';
@@ -13,6 +14,9 @@ import { colors } from './src/theme/colors';
 
 function AppShell() {
   const [activeTab, setActiveTab] = useState<TabKey>('remote');
+  const { volumeUp, volumeDown } = useRemote();
+
+  useHardwareVolumeButtons(volumeUp, volumeDown, true);
 
   return (
     <SafeAreaView style={styles.safeArea} edges={['top', 'bottom']}>
