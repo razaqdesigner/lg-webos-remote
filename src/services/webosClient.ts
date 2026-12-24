@@ -401,11 +401,9 @@ export class LGWebOSClient {
   public launchApp = (id: string, params?: Record<string, unknown>) =>
     this.sendRequest(SSAP_URIS.LAUNCH_APP, params ? { id, params } : { id });
 
-  public searchYouTube = (query: string) =>
+  public playYouTubeVideo = (videoId: string) =>
     this.launchApp('youtube.leanback.v4', {
-      contentTarget: `https://www.youtube.com/tv#/results?search_query=${encodeURIComponent(
-        query.trim()
-      )}`,
+      contentTarget: `v=${videoId}`,
     });
 
   public insertText = (text: string, replace = 0) =>

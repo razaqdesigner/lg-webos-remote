@@ -8,6 +8,7 @@ import {
   WebOSInput,
 } from '../types/webos';
 import { LGWebOSClient } from '../services/webosClient';
+import { extractYouTubeVideoId } from '../services/webosProtocol';
 import {
   DEFAULT_TV_PROFILES,
   loadActiveTVId,
@@ -87,7 +88,7 @@ interface RemoteContextValue {
   launchApp: (app: WebOSApp) => void;
   switchInput: (input: WebOSInput) => void;
   sendText: (text: string) => void;
-  searchYouTube: (query: string) => void;
+  playYouTubeLink: (urlOrId: string) => boolean;
   sendEnter: () => void;
   sendBackspace: () => void;
   sendToast: (message: string) => void;
@@ -470,16 +471,17 @@ export const RemoteProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     [runLiveCommand]
   );
 
-  const searchYouTube = useCallback(
-    (query: string) => {
-      const clean = query.trim();
-      if (!clean) return;
+  const playYouTubeLink = useCallback(
+    (urlOrId: string): boolean => {
+      const videoId = extractYouTubeVideoId(urlOrId);
+      if (!videoId) return false;
       setTvState((prev) => ({
         ...prev,
         activeAppId: 'youtube.leanback.v4',
         activeAppName: 'YouTube',
       }));
-      runLiveCommand(`YouTube search: "${clean}"`, (client) => client.searchYouTube(clean));
+      runLiveCommand(`Playing YouTube (${videoId})`, (client) => client.playYouTubeVideo(videoId));
+      return true;
     },
     [runLiveCommand]
   );
@@ -540,7 +542,7 @@ export const RemoteProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       launchApp,
       switchInput,
       sendText,
-      searchYouTube,
+      playYouTubeLink,
       sendEnter,
       sendBackspace,
       sendToast,
@@ -583,7 +585,7 @@ export const RemoteProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       launchApp,
       switchInput,
       sendText,
-      searchYouTube,
+      playYouTubeLink,
       sendEnter,
       sendBackspace,
       sendToast,

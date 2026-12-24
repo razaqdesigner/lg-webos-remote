@@ -16,7 +16,7 @@ interface KeyboardModalProps {
   visible: boolean;
   onClose: () => void;
   onSendText: (text: string) => void;
-  onSearchYouTube: (query: string) => void;
+  onPlayYouTubeLink: (urlOrId: string) => boolean;
   onSendEnter: () => void;
   onSendBackspace: () => void;
   onSendToast: (message: string) => void;
@@ -26,23 +26,30 @@ export const KeyboardModal: React.FC<KeyboardModalProps> = ({
   visible,
   onClose,
   onSendText,
-  onSearchYouTube,
+  onPlayYouTubeLink,
   onSendEnter,
   onSendBackspace,
   onSendToast,
 }) => {
   const [text, setText] = useState('');
   const [toastText, setToastText] = useState('');
+  const [ytError, setYtError] = useState<string | null>(null);
 
   const handleSend = () => {
     if (!text.trim()) return;
+    setYtError(null);
     onSendText(text);
     setText('');
   };
 
-  const handleSearchYouTube = () => {
+  const handlePlayYouTube = () => {
     if (!text.trim()) return;
-    onSearchYouTube(text.trim());
+    const ok = onPlayYouTubeLink(text.trim());
+    if (!ok) {
+      setYtError('Paste a valid YouTube link (e.g. https://youtu.be/...) or 11-char video ID.');
+      return;
+    }
+    setYtError(null);
     setText('');
     onClose();
   };
@@ -68,14 +75,17 @@ export const KeyboardModal: React.FC<KeyboardModalProps> = ({
             </Pressable>
           </View>
 
-          <Text style={styles.label}>Type into active TV search or input box</Text>
+          <Text style={styles.label}>Type into TV input box or paste a YouTube link</Text>
           <View style={styles.inputRow}>
             <TextInput
               style={styles.input}
-              placeholder="Type text or YouTube search..."
+              placeholder="Text or YouTube link (youtu.be/...)"
               placeholderTextColor={colors.textMuted}
               value={text}
-              onChangeText={setText}
+              onChangeText={(val) => {
+                setText(val);
+                if (ytError) setYtError(null);
+              }}
               returnKeyType="send"
               onSubmitEditing={handleSend}
             />
@@ -84,14 +94,17 @@ export const KeyboardModal: React.FC<KeyboardModalProps> = ({
             </Pressable>
           </View>
 
-          <Pressable style={styles.youtubeBtn} onPress={handleSearchYouTube}>
+          <Pressable style={styles.youtubeBtn} onPress={handlePlayYouTube}>
             <Ionicons name="logo-youtube" size={18} color="#FF0000" />
-            <Text style={styles.secondaryBtnText}>Search YouTube Directly</Text>
+            <Text style={styles.secondaryBtnText}>Play YouTube Link on TV</Text>
           </Pressable>
-          <Text style={styles.hint}>
-            Note: YouTube&apos;s TV app ignores standard TV keyboard text — use Search YouTube
-            Directly or Magic Pad to pick letters.
-          </Text>
+          {ytError ? (
+            <Text style={styles.errorText}>{ytError}</Text>
+          ) : (
+            <Text style={styles.hint}>
+              Paste any YouTube video/Shorts URL to open it directly on your TV.
+            </Text>
+          )}
 
           <View style={styles.quickRow}>
             <Pressable style={styles.secondaryBtn} onPress={onSendBackspace}>
@@ -248,5 +261,10 @@ const styles = StyleSheet.create({
     color: colors.textMuted,
     fontSize: 11,
     lineHeight: 15,
+  },
+  errorText: {
+    color: colors.accent,
+    fontSize: 11,
+    fontWeight: '600',
   },
 });

@@ -9,6 +9,7 @@ import {
   encodePointerClick,
   encodePointerMove,
   encodePointerScroll,
+  extractYouTubeVideoId,
   isValidIPv4,
   parseSSAPMessage,
   SSAP_URIS,
@@ -80,4 +81,15 @@ test('isValidIPv4 validates local IPv4 addresses', () => {
   assert.equal(isValidIPv4('256.0.0.1'), false);
   assert.equal(isValidIPv4('192.168.1'), false);
   assert.equal(isValidIPv4('tv.local'), false);
+});
+
+test('extractYouTubeVideoId parses watch, short, shorts, live URLs and raw IDs', () => {
+  assert.equal(
+    extractYouTubeVideoId('https://www.youtube.com/watch?v=dQw4w9WgXcQ'),
+    'dQw4w9WgXcQ'
+  );
+  assert.equal(extractYouTubeVideoId('https://youtu.be/dQw4w9WgXcQ?si=abc'), 'dQw4w9WgXcQ');
+  assert.equal(extractYouTubeVideoId('https://www.youtube.com/shorts/dQw4w9WgXcQ'), 'dQw4w9WgXcQ');
+  assert.equal(extractYouTubeVideoId('dQw4w9WgXcQ'), 'dQw4w9WgXcQ');
+  assert.equal(extractYouTubeVideoId('not a youtube link'), null);
 });
