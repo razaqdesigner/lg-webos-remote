@@ -1,8 +1,50 @@
 import React, { useMemo, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
+import { Image, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import { useRemote } from '../context/RemoteContext';
+import { getAppBrandInfo } from '../services/appBranding';
+import { WebOSApp } from '../types/webos';
 import { colors, radius, spacing } from '../theme/colors';
+
+const AppTile: React.FC<{
+  app: WebOSApp;
+  isActive: boolean;
+  onPress: () => void;
+}> = ({ app, isActive, onPress }) => {
+  const brand = useMemo(() => getAppBrandInfo(app.id, app.title), [app.id, app.title]);
+  const [imgFailed, setImgFailed] = useState(false);
+
+  return (
+    <Pressable
+      style={({ pressed }) => [
+        styles.card,
+        isActive && styles.cardActive,
+        pressed && styles.pressed,
+      ]}
+      onPress={onPress}
+    >
+      <View style={[styles.appIcon, { backgroundColor: brand.bgColor }]}>
+        {brand.logoUrl && !imgFailed ? (
+          <Image
+            source={{ uri: brand.logoUrl }}
+            style={styles.logoImage}
+            resizeMode="contain"
+            onError={() => setImgFailed(true)}
+          />
+        ) : (
+          <MaterialCommunityIcons
+            name={brand.fallbackIcon}
+            size={24}
+            color={colors.textPrimary}
+          />
+        )}
+      </View>
+      <Text style={styles.appName} numberOfLines={1}>
+        {app.title}
+      </Text>
+    </Pressable>
+  );
+};
 
 export const AppsScreen: React.FC = () => {
   const { apps, tvState, launchApp } = useRemote();
@@ -39,34 +81,14 @@ export const AppsScreen: React.FC = () => {
       </View>
 
       <View style={styles.grid}>
-        {filteredApps.map((app) => {
-          const isActive = tvState.activeAppId === app.id;
-          const badgeColor = app.iconColor ?? colors.surfaceElevated;
-          const initials = app.title
-            .split(' ')
-            .slice(0, 2)
-            .map((w) => w[0]?.toUpperCase() ?? '')
-            .join('');
-
-          return (
-            <Pressable
-              key={app.id}
-              style={({ pressed }) => [
-                styles.card,
-                isActive && styles.cardActive,
-                pressed && styles.pressed,
-              ]}
-              onPress={() => launchApp(app)}
-            >
-              <View style={[styles.appIcon, { backgroundColor: badgeColor }]}>
-                <Text style={styles.avatarText}>{initials || 'TV'}</Text>
-              </View>
-              <Text style={styles.appName} numberOfLines={1}>
-                {app.title}
-              </Text>
-            </Pressable>
-          );
-        })}
+        {filteredApps.map((app) => (
+          <AppTile
+            key={app.id}
+            app={app}
+            isActive={tvState.activeAppId === app.id}
+            onPress={() => launchApp(app)}
+          />
+        ))}
       </View>
     </ScrollView>
   );
@@ -125,16 +147,17 @@ const styles = StyleSheet.create({
     backgroundColor: colors.accentSoft,
   },
   appIcon: {
-    width: 44,
-    height: 44,
+    width: 48,
+    height: 48,
     borderRadius: 14,
     alignItems: 'center',
     justifyContent: 'center',
+    overflow: 'hidden',
   },
-  avatarText: {
-    color: '#fff',
-    fontSize: 15,
-    fontWeight: '800',
+  logoImage: {
+    width: 30,
+    height: 30,
+    borderRadius: 6,
   },
   appName: {
     color: colors.textPrimary,

@@ -38,6 +38,8 @@ export interface WebOSClientCallbacks {
 
 const REQUEST_TIMEOUT_MS = 8000;
 const CONNECT_TIMEOUT_MS = 7000;
+const KEEPALIVE_INTERVAL_MS = 20000;
+const RECONNECT_DELAY_MS = 2500;
 
 export class LGWebOSClient {
   private ws: WebSocket | null = null;
@@ -46,11 +48,14 @@ export class LGWebOSClient {
   private messageCounter = 1;
   private registerMsgId: string | null = null;
   private connectTimer: ReturnType<typeof setTimeout> | null = null;
+  private keepaliveTimer: ReturnType<typeof setInterval> | null = null;
+  private reconnectTimer: ReturnType<typeof setTimeout> | null = null;
   private pendingRequests = new Map<string, PendingRequest>();
   private callbacks: WebOSClientCallbacks;
   private pointerReady = false;
   private openedOnce = false;
   private fallbackTried = false;
+  private manualDisconnect = false;
   private volumeSubId: string | null = null;
   private appSubId: string | null = null;
 
@@ -71,8 +76,20 @@ export class LGWebOSClient {
     return this.ws !== null && this.ws.readyState === WebSocket.OPEN;
   }
 
+  public isConnecting(): boolean {
+    return this.ws !== null && this.ws.readyState === WebSocket.CONNECTING;
+  }
+
+  public ensureConnected(profile: TVProfile): void {
+    if (this.manualDisconnect) return;
+    if (this.isConnected() || this.isConnecting()) return;
+    this.connect(profile);
+  }
+
   public connect(profile: TVProfile, isFallback = false): void {
-    this.disconnect();
+    this.clearReconnectTimer();
+    this.cleanupSockets();
+    this.manualDisconnect = false;
     this.activeProfile = profile;
     this.openedOnce = false;
     this.fallbackTried = isFallback;
@@ -113,6 +130,7 @@ export class LGWebOSClient {
           'error',
           `Could not reach ${profile.name}. Make sure your phone and TV are on the same Wi-Fi.`
         );
+        this.scheduleReconnect();
       }, CONNECT_TIMEOUT_MS);
 
       socket.onopen = () => {
@@ -128,7 +146,7 @@ export class LGWebOSClient {
         this.callbacks.onStatusChange(
           'pairing',
           profile.clientKey
-            ? 'Authenticating with saved key...'
+            ? 'Reconnecting to TV...'
             : 'Accept the pairing prompt on your LG TV screen'
         );
         socket.send(JSON.stringify(registerMsg));
@@ -157,7 +175,7 @@ export class LGWebOSClient {
         if (tryAlternatePort()) return;
         this.callbacks.onStatusChange(
           'error',
-          `Could not connect to ${profile.name}. Check that TV is powered on and on the same Wi-Fi.`
+          `Reconnecting to ${profile.name}...`
         );
       };
 
@@ -168,7 +186,12 @@ export class LGWebOSClient {
         this.log(`Socket closed: code ${event?.code ?? '?'}${reason}`);
         this.cleanupSockets();
         if (!this.openedOnce && tryAlternatePort()) return;
-        this.callbacks.onStatusChange('disconnected', `Disconnected from ${profile.name}`);
+        if (!this.manualDisconnect && this.activeProfile) {
+          this.callbacks.onStatusChange('connecting', `Reconnecting to ${this.activeProfile.name}...`);
+          this.scheduleReconnect();
+        } else {
+          this.callbacks.onStatusChange('disconnected', `Disconnected from ${profile.name}`);
+        }
       };
     } catch (err) {
       this.clearConnectTimer();
@@ -176,10 +199,13 @@ export class LGWebOSClient {
       this.log(`Connect exception: ${reason}`);
       if (tryAlternatePort()) return;
       this.callbacks.onStatusChange('error', reason);
+      this.scheduleReconnect();
     }
   }
 
   public disconnect(): void {
+    this.manualDisconnect = true;
+    this.clearReconnectTimer();
     this.cleanupSockets();
     this.activeProfile = null;
   }
@@ -191,8 +217,49 @@ export class LGWebOSClient {
     }
   }
 
+  private clearKeepalive(): void {
+    if (this.keepaliveTimer) {
+      clearInterval(this.keepaliveTimer);
+      this.keepaliveTimer = null;
+    }
+  }
+
+  private clearReconnectTimer(): void {
+    if (this.reconnectTimer) {
+      clearTimeout(this.reconnectTimer);
+      this.reconnectTimer = null;
+    }
+  }
+
+  private startKeepalive(): void {
+    this.clearKeepalive();
+    this.keepaliveTimer = setInterval(() => {
+      if (!this.isConnected()) {
+        this.clearKeepalive();
+        return;
+      }
+      // Lightweight ping keeps the LG TV WebSocket alive and volume synced
+      void this.syncVolume();
+    }, KEEPALIVE_INTERVAL_MS);
+  }
+
+  private scheduleReconnect(): void {
+    if (this.manualDisconnect || !this.activeProfile) return;
+    // Only auto-reconnect silently if we already have a pairing key (don't spam pairing popups)
+    if (!this.activeProfile.clientKey && !this.openedOnce) return;
+    this.clearReconnectTimer();
+    const target = this.activeProfile;
+    this.reconnectTimer = setTimeout(() => {
+      this.reconnectTimer = null;
+      if (this.manualDisconnect || this.isConnected() || this.isConnecting()) return;
+      this.log(`Auto-reconnecting to ${target.name}...`);
+      this.connect(target);
+    }, RECONNECT_DELAY_MS);
+  }
+
   private cleanupSockets(): void {
     this.clearConnectTimer();
+    this.clearKeepalive();
     this.registerMsgId = null;
     this.volumeSubId = null;
     this.appSubId = null;
@@ -244,10 +311,12 @@ export class LGWebOSClient {
       this.log(`Paired & registered!${clientKey ? ' (client-key saved)' : ''}`);
 
       if (clientKey && this.activeProfile) {
+        this.activeProfile = { ...this.activeProfile, clientKey };
         this.callbacks.onClientKeyReceived(this.activeProfile.id, clientKey);
       }
 
       this.callbacks.onStatusChange('connected', `Connected to ${this.activeProfile?.name ?? 'LG TV'}`);
+      this.startKeepalive();
       void this.initPointerSocket();
       void this.refreshInitialTVState();
       return;
@@ -459,8 +528,18 @@ export class LGWebOSClient {
   public createToast = (message: string) =>
     this.sendRequest(SSAP_URIS.CREATE_TOAST, { message });
 
-  public launchApp = (id: string, params?: Record<string, unknown>) =>
-    this.sendRequest(SSAP_URIS.LAUNCH_APP, params ? { id, params } : { id });
+  public launchApp = async (id: string, params?: Record<string, unknown>) => {
+    const payload = params ? { id, params } : { id };
+    try {
+      const res = await this.sendRequest(SSAP_URIS.LAUNCH_APP, payload);
+      if (res && res.returnValue === false) {
+        return await this.sendRequest(SSAP_URIS.LAUNCH_APP_MANAGER, payload);
+      }
+      return res;
+    } catch {
+      return await this.sendRequest(SSAP_URIS.LAUNCH_APP_MANAGER, payload);
+    }
+  };
 
   public playYouTubeVideo = (videoId: string) =>
     this.launchApp('youtube.leanback.v4', {

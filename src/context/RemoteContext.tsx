@@ -1,4 +1,5 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import { AppState, AppStateStatus } from 'react-native';
 import {
   ConnectionStatus,
   PointerButton,
@@ -9,6 +10,7 @@ import {
 } from '../types/webos';
 import { LGWebOSClient } from '../services/webosClient';
 import { extractYouTubeVideoId } from '../services/webosProtocol';
+import { getAppBrandInfo } from '../services/appBranding';
 import {
   DEFAULT_TV_PROFILES,
   loadActiveTVId,
@@ -109,29 +111,14 @@ export const RemoteProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   const [connectionLogs, setConnectionLogs] = useState<string[]>([]);
 
   const clientRef = useRef<LGWebOSClient | null>(null);
+  const userDisconnectedRef = useRef<boolean>(false);
 
   const activeTV = useMemo(
     () => tvs.find((t) => t.id === activeTVId) ?? tvs[0] ?? null,
     [tvs, activeTVId]
   );
-
-  // Hydrate saved TVs from AsyncStorage
-  useEffect(() => {
-    let mounted = true;
-    (async () => {
-      const [loadedTVs, loadedActiveId] = await Promise.all([loadSavedTVs(), loadActiveTVId()]);
-      if (!mounted) return;
-      setTvs(loadedTVs);
-      if (loadedActiveId && loadedTVs.some((t) => t.id === loadedActiveId)) {
-        setActiveTVId(loadedActiveId);
-      } else if (loadedTVs[0]) {
-        setActiveTVId(loadedTVs[0].id);
-      }
-    })();
-    return () => {
-      mounted = false;
-    };
-  }, []);
+  const activeTVRef = useRef<TVProfile | null>(activeTV);
+  activeTVRef.current = activeTV;
 
   // Initialize LGWebOSClient once
   useEffect(() => {
@@ -176,6 +163,40 @@ export const RemoteProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     };
   }, []);
 
+  // Hydrate saved TVs from AsyncStorage and auto-connect to previously paired TV
+  useEffect(() => {
+    let mounted = true;
+    (async () => {
+      const [loadedTVs, loadedActiveId] = await Promise.all([loadSavedTVs(), loadActiveTVId()]);
+      if (!mounted) return;
+      setTvs(loadedTVs);
+      const selected =
+        (loadedActiveId && loadedTVs.find((t) => t.id === loadedActiveId)) || loadedTVs[0] || null;
+      if (selected) {
+        setActiveTVId(selected.id);
+        if (selected.clientKey && !userDisconnectedRef.current) {
+          clientRef.current?.connect(selected);
+        }
+      }
+    })();
+    return () => {
+      mounted = false;
+    };
+  }, []);
+
+  // Automatically reconnect whenever the app returns to the foreground (unless user disconnected)
+  useEffect(() => {
+    const sub = AppState.addEventListener('change', (nextState: AppStateStatus) => {
+      if (nextState === 'active' && !userDisconnectedRef.current && !demoMode) {
+        const current = activeTVRef.current;
+        if (current && current.clientKey) {
+          clientRef.current?.ensureConnected(current);
+        }
+      }
+    });
+    return () => sub.remove();
+  }, [demoMode]);
+
   const setLastAction = useCallback((action: string) => {
     setTvState((prev) => ({ ...prev, lastAction: action }));
   }, []);
@@ -185,12 +206,12 @@ export const RemoteProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     if (enabled) {
       clientRef.current?.disconnect();
       setStatus('demo');
-      setStatusMessage('Demo Mode active · Simulated LG OLED TV');
+      setStatusMessage('Demo Mode active');
       setApps(POPULAR_LG_APPS);
       setInputs(DEFAULT_DEMO_INPUTS);
     } else {
       setStatus('disconnected');
-      setStatusMessage('Disconnected · Tap Connect to pair with your LG TV');
+      setStatusMessage('Select a TV to connect');
     }
   }, []);
 
@@ -198,6 +219,7 @@ export const RemoteProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     (overrideProfile?: TVProfile) => {
       const target = overrideProfile ?? activeTV;
       if (!target) return;
+      userDisconnectedRef.current = false;
       setDemoMode(false);
       clientRef.current?.connect(target);
     },
@@ -205,10 +227,11 @@ export const RemoteProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   );
 
   const disconnectTV = useCallback(() => {
+    userDisconnectedRef.current = true;
     clientRef.current?.disconnect();
     setDemoMode(false);
     setStatus('disconnected');
-    setStatusMessage('Disconnected from TV');
+    setStatusMessage('Disconnected');
   }, []);
 
   const selectTV = useCallback(
@@ -241,6 +264,7 @@ export const RemoteProvider: React.FC<{ children: React.ReactNode }> = ({ childr
 
   const connectDiscoveredTV = useCallback(
     (discovered: Omit<TVProfile, 'id'>) => {
+      userDisconnectedRef.current = false;
       const existing = tvs.find((t) => t.ip.trim() === discovered.ip.trim());
       if (existing) {
         const updated: TVProfile = {
@@ -321,20 +345,24 @@ export const RemoteProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     }
     const client = clientRef.current;
     if (!client?.isConnected()) return;
-    try {
-      const [tvApps, tvInputs] = await Promise.all([client.listApps(), client.listInputs()]);
-      if (tvApps.length > 0) {
-        const merged = tvApps.map((app) => {
-          const match = POPULAR_LG_APPS.find((p) => p.id === app.id);
-          return match ? { ...app, iconColor: match.iconColor, category: match.category } : app;
-        });
-        setApps(merged);
-      }
-      if (tvInputs.length > 0) {
-        setInputs(tvInputs);
-      }
-    } catch {
-      // Keep existing list on error
+
+    const [appsRes, inputsRes] = await Promise.allSettled([
+      client.listApps(),
+      client.listInputs(),
+    ]);
+
+    if (appsRes.status === 'fulfilled' && appsRes.value.length > 0) {
+      const sorted = [...appsRes.value].sort((a, b) => {
+        const pa = getAppBrandInfo(a.id, a.title).priority;
+        const pb = getAppBrandInfo(b.id, b.title).priority;
+        if (pa !== pb) return pa - pb;
+        return a.title.localeCompare(b.title);
+      });
+      setApps(sorted);
+    }
+
+    if (inputsRes.status === 'fulfilled' && inputsRes.value.length > 0) {
+      setInputs(inputsRes.value);
     }
   }, [demoMode, setLastAction]);
 

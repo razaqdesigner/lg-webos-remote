@@ -51,6 +51,7 @@ export const SSAP_URIS = {
 
   LIST_LAUNCH_POINTS: 'ssap://com.webos.applicationManager/listLaunchPoints',
   LAUNCH_APP: 'ssap://system.launcher/launch',
+  LAUNCH_APP_MANAGER: 'ssap://com.webos.applicationManager/launch',
   GET_FOREGROUND_APP: 'ssap://com.webos.applicationManager/getForegroundAppInfo',
 
   GET_POINTER_SOCKET: 'ssap://com.webos.service.networkinput/getPointerInputSocket',
