@@ -6,7 +6,6 @@ import { colors, radius, spacing } from '../theme/colors';
 interface VolumeChannelBarProps {
   volume: number;
   muted: boolean;
-  channelNumber: string;
   onVolumeUp: () => void;
   onVolumeDown: () => void;
   onToggleMute: () => void;
@@ -19,7 +18,6 @@ interface VolumeChannelBarProps {
 export const VolumeChannelBar: React.FC<VolumeChannelBarProps> = ({
   volume,
   muted,
-  channelNumber,
   onVolumeUp,
   onVolumeDown,
   onToggleMute,
@@ -30,7 +28,7 @@ export const VolumeChannelBar: React.FC<VolumeChannelBarProps> = ({
 }) => {
   return (
     <View style={styles.row}>
-      {/* Volume Rocker */}
+      {/* Sculpted Volume Rocker */}
       <View style={styles.rocker}>
         <Pressable
           accessibilityLabel="Volume Up"
@@ -40,8 +38,8 @@ export const VolumeChannelBar: React.FC<VolumeChannelBarProps> = ({
           <Ionicons name="add" size={24} color={colors.textPrimary} />
         </Pressable>
         <View style={styles.rockerCenter}>
+          <Text style={styles.rockerValue}>{muted ? 'MUTE' : volume}</Text>
           <Text style={styles.rockerLabel}>VOL</Text>
-          <Text style={styles.rockerValue}>{muted ? '—' : volume}</Text>
         </View>
         <Pressable
           accessibilityLabel="Volume Down"
@@ -52,45 +50,42 @@ export const VolumeChannelBar: React.FC<VolumeChannelBarProps> = ({
         </Pressable>
       </View>
 
-      {/* Center Utility Column */}
+      {/* Center Minimal Icon Stack */}
       <View style={styles.centerColumn}>
         <Pressable
           accessibilityLabel="Mute"
           style={({ pressed }) => [
-            styles.utilBtn,
-            muted && styles.utilBtnActive,
+            styles.circleBtn,
+            muted && styles.circleBtnActive,
             pressed && styles.pressed,
           ]}
           onPress={onToggleMute}
         >
           <Ionicons
             name={muted ? 'volume-mute' : 'volume-high-outline'}
-            size={20}
+            size={21}
             color={muted ? colors.accent : colors.textPrimary}
           />
-          <Text style={[styles.utilText, muted && { color: colors.accent }]}>Mute</Text>
+        </Pressable>
+
+        <Pressable
+          accessibilityLabel="Keyboard"
+          style={({ pressed }) => [styles.circleBtn, pressed && styles.pressed]}
+          onPress={onOpenKeyboard}
+        >
+          <Ionicons name="keypad-outline" size={20} color={colors.textPrimary} />
         </Pressable>
 
         <Pressable
           accessibilityLabel="Number Pad"
-          style={({ pressed }) => [styles.utilBtn, pressed && styles.pressed]}
+          style={({ pressed }) => [styles.circleBtn, pressed && styles.pressed]}
           onPress={onOpenNumpad}
         >
-          <Ionicons name="keypad-outline" size={20} color={colors.textPrimary} />
-          <Text style={styles.utilText}>123</Text>
-        </Pressable>
-
-        <Pressable
-          accessibilityLabel="TV Keyboard"
-          style={({ pressed }) => [styles.utilBtn, pressed && styles.pressed]}
-          onPress={onOpenKeyboard}
-        >
-          <Ionicons name="text-outline" size={20} color={colors.textPrimary} />
-          <Text style={styles.utilText}>Type</Text>
+          <Text style={styles.numBadge}>123</Text>
         </Pressable>
       </View>
 
-      {/* Channel Rocker */}
+      {/* Sculpted Channel Rocker */}
       <View style={styles.rocker}>
         <Pressable
           accessibilityLabel="Channel Up"
@@ -101,7 +96,6 @@ export const VolumeChannelBar: React.FC<VolumeChannelBarProps> = ({
         </Pressable>
         <View style={styles.rockerCenter}>
           <Text style={styles.rockerLabel}>CH</Text>
-          <Text style={styles.rockerValue}>{channelNumber}</Text>
         </View>
         <Pressable
           accessibilityLabel="Channel Down"
@@ -118,68 +112,67 @@ export const VolumeChannelBar: React.FC<VolumeChannelBarProps> = ({
 const styles = StyleSheet.create({
   row: {
     flexDirection: 'row',
-    alignItems: 'stretch',
-    justifyContent: 'space-between',
-    gap: spacing.md,
-    width: '100%',
-  },
-  rocker: {
-    width: 82,
-    backgroundColor: colors.surface,
-    borderRadius: radius.xl,
-    borderWidth: 1.5,
-    borderColor: colors.border,
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingVertical: 6,
+    width: '100%',
+    paddingHorizontal: spacing.xs,
+  },
+  rocker: {
+    width: 78,
+    height: 176,
+    backgroundColor: colors.surface,
+    borderRadius: 39,
+    borderWidth: 1,
+    borderColor: colors.borderSubtle,
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingVertical: 8,
   },
   rockerBtn: {
-    width: 68,
-    height: 52,
-    borderRadius: radius.md,
+    width: 62,
+    height: 54,
+    borderRadius: 31,
     alignItems: 'center',
     justifyContent: 'center',
   },
   rockerCenter: {
     alignItems: 'center',
-    paddingVertical: 2,
+  },
+  rockerValue: {
+    color: colors.textPrimary,
+    fontSize: 15,
+    fontWeight: '700',
   },
   rockerLabel: {
     color: colors.textMuted,
     fontSize: 10,
     fontWeight: '700',
-    letterSpacing: 1.1,
-  },
-  rockerValue: {
-    color: colors.textPrimary,
-    fontSize: 13,
-    fontWeight: '700',
+    letterSpacing: 1.2,
   },
   centerColumn: {
-    flex: 1,
+    alignItems: 'center',
     justifyContent: 'space-between',
-    gap: spacing.sm,
+    height: 176,
   },
-  utilBtn: {
-    flex: 1,
-    flexDirection: 'row',
+  circleBtn: {
+    width: 50,
+    height: 50,
+    borderRadius: 25,
+    backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderColor: colors.borderSubtle,
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 8,
-    backgroundColor: colors.surface,
-    borderRadius: radius.md,
-    borderWidth: 1,
-    borderColor: colors.border,
-    minHeight: 46,
   },
-  utilBtnActive: {
+  circleBtnActive: {
     borderColor: colors.accentBorder,
     backgroundColor: colors.accentSoft,
   },
-  utilText: {
+  numBadge: {
     color: colors.textPrimary,
-    fontSize: 13,
+    fontSize: 12,
     fontWeight: '700',
+    letterSpacing: 0.5,
   },
   pressed: {
     backgroundColor: colors.surfacePressed,

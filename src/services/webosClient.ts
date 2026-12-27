@@ -10,11 +10,13 @@ import {
   buildBridgedUrl,
   buildRegisterMessage,
   buildRequestMessage,
+  buildSubscribeMessage,
   buildWebOSUrl,
   encodePointerButton,
   encodePointerClick,
   encodePointerMove,
   encodePointerScroll,
+  normalizeVolumePayload,
   parseSSAPMessage,
   SSAP_URIS,
 } from './webosProtocol';
@@ -49,6 +51,8 @@ export class LGWebOSClient {
   private pointerReady = false;
   private openedOnce = false;
   private fallbackTried = false;
+  private volumeSubId: string | null = null;
+  private appSubId: string | null = null;
 
   constructor(callbacks: WebOSClientCallbacks) {
     this.callbacks = callbacks;
@@ -190,6 +194,8 @@ export class LGWebOSClient {
   private cleanupSockets(): void {
     this.clearConnectTimer();
     this.registerMsgId = null;
+    this.volumeSubId = null;
+    this.appSubId = null;
     this.pointerReady = false;
     if (this.pointerWs) {
       try {
@@ -219,6 +225,14 @@ export class LGWebOSClient {
     return `${prefix}_${this.messageCounter}`;
   }
 
+  private subscribe(uri: string): string | null {
+    if (!this.ws || this.ws.readyState !== WebSocket.OPEN) return null;
+    const id = this.nextId('sub');
+    const frame = buildSubscribeMessage(id, uri);
+    this.ws.send(JSON.stringify(frame));
+    return id;
+  }
+
   private handleMessage(msg: SSAPMessage): void {
     if (msg.type === 'registered') {
       this.registerMsgId = null;
@@ -244,7 +258,7 @@ export class LGWebOSClient {
       this.log(`TV waiting for confirmation (${String(pairingType ?? 'PROMPT')})`);
       this.callbacks.onStatusChange(
         'pairing',
-        'Pairing popup shown on TV — press Accept with your TV remote'
+        'Accept the pairing prompt on your LG TV screen'
       );
       return;
     }
@@ -253,6 +267,23 @@ export class LGWebOSClient {
       const errText = msg.error || 'Pairing rejected by TV';
       this.log(`Pairing error from TV: ${errText}`);
       this.callbacks.onStatusChange('error', `TV rejected pairing: ${errText}`);
+      return;
+    }
+
+    // Live volume subscription updates from TV
+    if (msg.type === 'response' && msg.id && msg.id === this.volumeSubId) {
+      const parsed = normalizeVolumePayload(msg.payload);
+      if (parsed) {
+        this.callbacks.onVolumeInfo?.(parsed.volume, parsed.muted);
+      }
+      return;
+    }
+
+    // Live foreground app subscription updates from TV
+    if (msg.type === 'response' && msg.id && msg.id === this.appSubId) {
+      if (typeof msg.payload?.appId === 'string') {
+        this.callbacks.onForegroundApp?.(msg.payload.appId);
+      }
       return;
     }
 
@@ -332,17 +363,12 @@ export class LGWebOSClient {
   }
 
   private async refreshInitialTVState(): Promise<void> {
-    try {
-      const vol = await this.sendRequest(SSAP_URIS.GET_VOLUME);
-      if (typeof vol.volume === 'number' || typeof vol.muted === 'boolean') {
-        this.callbacks.onVolumeInfo?.(
-          typeof vol.volume === 'number' ? vol.volume : 15,
-          Boolean(vol.muted)
-        );
-      }
-    } catch {
-      // Ignore if TV denies or doesn't support volume query
-    }
+    // Subscribe to real-time volume and foreground app changes from the TV
+    this.volumeSubId = this.subscribe(SSAP_URIS.GET_VOLUME);
+    this.appSubId = this.subscribe(SSAP_URIS.GET_FOREGROUND_APP);
+
+    // Also do an immediate one-shot volume fetch in case subscription is delayed
+    void this.syncVolume();
 
     try {
       const ch = await this.sendRequest(SSAP_URIS.GET_CURRENT_CHANNEL);
@@ -355,14 +381,17 @@ export class LGWebOSClient {
     } catch {
       // Ignore
     }
+  }
 
+  public async syncVolume(): Promise<void> {
     try {
-      const app = await this.sendRequest(SSAP_URIS.GET_FOREGROUND_APP);
-      if (typeof app.appId === 'string') {
-        this.callbacks.onForegroundApp?.(app.appId);
+      const res = await this.sendRequest(SSAP_URIS.GET_VOLUME);
+      const parsed = normalizeVolumePayload(res);
+      if (parsed) {
+        this.callbacks.onVolumeInfo?.(parsed.volume, parsed.muted);
       }
     } catch {
-      // Ignore
+      // Ignore if TV denies or doesn't support volume query
     }
   }
 
@@ -402,9 +431,18 @@ export class LGWebOSClient {
   }
 
   // High-level SSAP Commands
-  public volumeUp = () => this.sendRequest(SSAP_URIS.VOLUME_UP);
-  public volumeDown = () => this.sendRequest(SSAP_URIS.VOLUME_DOWN);
-  public setMute = (mute: boolean) => this.sendRequest(SSAP_URIS.SET_MUTE, { mute });
+  public volumeUp = async () => {
+    await this.sendRequest(SSAP_URIS.VOLUME_UP);
+    void this.syncVolume();
+  };
+  public volumeDown = async () => {
+    await this.sendRequest(SSAP_URIS.VOLUME_DOWN);
+    void this.syncVolume();
+  };
+  public setMute = async (mute: boolean) => {
+    await this.sendRequest(SSAP_URIS.SET_MUTE, { mute });
+    void this.syncVolume();
+  };
   public setVolume = (volume: number) =>
     this.sendRequest(SSAP_URIS.SET_VOLUME, { volume: Math.max(0, Math.min(100, Math.round(volume))) });
 

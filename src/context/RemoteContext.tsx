@@ -99,12 +99,10 @@ const RemoteContext = createContext<RemoteContextValue | null>(null);
 
 export const RemoteProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [tvs, setTvs] = useState<TVProfile[]>(DEFAULT_TV_PROFILES);
-  const [activeTVId, setActiveTVId] = useState<string>(DEFAULT_TV_PROFILES[0].id);
-  const [demoMode, setDemoMode] = useState<boolean>(true);
-  const [status, setStatus] = useState<ConnectionStatus>('demo');
-  const [statusMessage, setStatusMessage] = useState<string>(
-    'Demo Mode active · Tap TVs tab to pair your LG WebOS TV'
-  );
+  const [activeTVId, setActiveTVId] = useState<string>(DEFAULT_TV_PROFILES[0]?.id ?? '');
+  const [demoMode, setDemoMode] = useState<boolean>(false);
+  const [status, setStatus] = useState<ConnectionStatus>('disconnected');
+  const [statusMessage, setStatusMessage] = useState<string>('Select a TV to connect');
   const [tvState, setTvState] = useState<TVState>(INITIAL_TV_STATE);
   const [apps, setApps] = useState<WebOSApp[]>(POPULAR_LG_APPS);
   const [inputs, setInputs] = useState<WebOSInput[]>(DEFAULT_DEMO_INPUTS);
@@ -293,10 +291,9 @@ export const RemoteProvider: React.FC<{ children: React.ReactNode }> = ({ childr
 
   const deleteTV = useCallback((id: string) => {
     setTvs((prev) => {
-      const filtered = prev.filter((item) => item.id !== id);
-      const next = filtered.length > 0 ? filtered : DEFAULT_TV_PROFILES;
+      const next = prev.filter((item) => item.id !== id);
       void saveTVs(next);
-      setActiveTVId((curr) => (curr === id ? next[0].id : curr));
+      setActiveTVId((curr) => (curr === id ? next[0]?.id ?? '' : curr));
       return next;
     });
   }, []);
@@ -410,28 +407,34 @@ export const RemoteProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   );
 
   const volumeUp = useCallback(() => {
-    setTvState((prev) => ({
-      ...prev,
-      muted: false,
-      volume: Math.min(100, prev.volume + 1),
-    }));
+    if (demoMode) {
+      setTvState((prev) => ({
+        ...prev,
+        muted: false,
+        volume: Math.min(100, prev.volume + 1),
+      }));
+    }
     runLiveCommand('Volume +', (client) => client.volumeUp());
-  }, [runLiveCommand]);
+  }, [demoMode, runLiveCommand]);
 
   const volumeDown = useCallback(() => {
-    setTvState((prev) => ({
-      ...prev,
-      muted: false,
-      volume: Math.max(0, prev.volume - 1),
-    }));
+    if (demoMode) {
+      setTvState((prev) => ({
+        ...prev,
+        muted: false,
+        volume: Math.max(0, prev.volume - 1),
+      }));
+    }
     runLiveCommand('Volume -', (client) => client.volumeDown());
-  }, [runLiveCommand]);
+  }, [demoMode, runLiveCommand]);
 
   const toggleMute = useCallback(() => {
     const nextMute = !tvState.muted;
-    setTvState((prev) => ({ ...prev, muted: nextMute }));
+    if (demoMode) {
+      setTvState((prev) => ({ ...prev, muted: nextMute }));
+    }
     runLiveCommand(nextMute ? 'Muted' : 'Unmuted', (client) => client.setMute(nextMute));
-  }, [runLiveCommand, tvState.muted]);
+  }, [demoMode, runLiveCommand, tvState.muted]);
 
   const channelUp = useCallback(() => {
     setTvState((prev) => {

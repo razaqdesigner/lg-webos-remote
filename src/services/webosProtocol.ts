@@ -124,6 +124,56 @@ export function buildRequestMessage(
 }
 
 /**
+ * Build an SSAP subscribe frame (used for live TV volume & app state updates).
+ */
+export function buildSubscribeMessage(
+  id: string,
+  uri: string,
+  payload?: Record<string, unknown>
+): SSAPMessage {
+  return {
+    id,
+    type: 'subscribe',
+    uri,
+    ...(payload ? { payload } : {}),
+  };
+}
+
+/**
+ * Normalize LG WebOS audio/getVolume responses across all webOS versions.
+ * Modern webOS (6 / 22 / 23 / 24+) nests values inside payload.volumeStatus.{volume, muteStatus}.
+ * Older webOS puts volume and muted at top level.
+ */
+export function normalizeVolumePayload(
+  payload?: Record<string, unknown>
+): { volume: number; muted: boolean } | null {
+  if (!payload || typeof payload !== 'object') return null;
+
+  const status = payload.volumeStatus as Record<string, unknown> | undefined;
+  const rawVolume =
+    typeof status?.volume === 'number'
+      ? status.volume
+      : typeof payload.volume === 'number'
+        ? payload.volume
+        : null;
+
+  const rawMuted =
+    typeof status?.muteStatus === 'boolean'
+      ? status.muteStatus
+      : typeof payload.muted === 'boolean'
+        ? payload.muted
+        : typeof payload.mute === 'boolean'
+          ? payload.mute
+          : false;
+
+  if (rawVolume === null) return null;
+  return {
+    volume: Math.max(0, Math.min(100, Math.round(rawVolume))),
+    muted: rawMuted,
+  };
+}
+
+/**
  * Encode a button press for the LG WebOS Pointer Input Socket.
  */
 export function encodePointerButton(button: PointerButton): string {

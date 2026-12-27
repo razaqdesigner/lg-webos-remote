@@ -4,7 +4,6 @@ import {
   Pressable,
   ScrollView,
   StyleSheet,
-  Switch,
   Text,
   TextInput,
   View,
@@ -25,30 +24,20 @@ export const DevicesScreen: React.FC = () => {
     activeTV,
     status,
     statusMessage,
-    demoMode,
-    connectionLogs,
     selectTV,
-    addTV,
     connectDiscoveredTV,
-    updateTV,
     deleteTV,
-    clearPairingKey,
-    clearLogs,
     connectActiveTV,
     disconnectTV,
-    toggleDemoMode,
   } = useRemote();
 
   const [scanning, setScanning] = useState(false);
   const [scanDone, setScanDone] = useState(false);
   const [discovered, setDiscovered] = useState<DiscoveredTV[]>([]);
-  const [showAdvanced, setShowAdvanced] = useState(false);
+  const [showManual, setShowManual] = useState(false);
 
-  // Advanced manual entry state
-  const [name, setName] = useState('');
-  const [ip, setIp] = useState('');
-  const [secure, setSecure] = useState(true);
-  const [bridgeInput, setBridgeInput] = useState(activeTV?.bridgeUrl ?? '');
+  const [manualName, setManualName] = useState('');
+  const [manualIp, setManualIp] = useState('');
   const [formError, setFormError] = useState<string | null>(null);
 
   const canAutoScan = isNativeDiscoveryAvailable();
@@ -68,7 +57,6 @@ export const DevicesScreen: React.FC = () => {
     }
   }, [canAutoScan, scanning]);
 
-  // Automatically scan Wi-Fi once when the screen opens in the standalone APK
   useEffect(() => {
     if (canAutoScan && status !== 'connected') {
       void handleScanWifi();
@@ -76,48 +64,22 @@ export const DevicesScreen: React.FC = () => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [canAutoScan]);
 
-  const handleAddManualTV = () => {
-    const trimmedName = name.trim() || 'LG WebOS TV';
-    const trimmedIp = ip.trim();
+  const handleManualConnect = () => {
+    const trimmedIp = manualIp.trim();
     if (!isValidIPv4(trimmedIp)) {
-      setFormError('Enter a valid local IPv4 address (e.g. 192.168.1.88)');
+      setFormError('Enter a valid TV IP address (e.g. 192.168.1.88)');
       return;
     }
     setFormError(null);
-    addTV({
-      name: trimmedName,
+    connectDiscoveredTV({
+      name: manualName.trim() || 'LG TV',
       ip: trimmedIp,
-      port: secure ? 3001 : 3000,
-      secure,
+      port: 3001,
+      secure: true,
     });
-    setName('');
-    setIp('');
-  };
-
-  const handleEnableBridge = () => {
-    if (!activeTV) return;
-    const cleanBridge = bridgeInput.trim();
-    if (!cleanBridge) return;
-    const updated = {
-      ...activeTV,
-      secure: true,
-      port: 3001,
-      bridgeUrl: cleanBridge,
-    };
-    updateTV(updated);
-    connectActiveTV(updated);
-  };
-
-  const handleDisableBridge = () => {
-    if (!activeTV) return;
-    const updated = {
-      ...activeTV,
-      secure: true,
-      port: 3001,
-      bridgeUrl: undefined,
-    };
-    setBridgeInput('');
-    updateTV(updated);
+    setManualName('');
+    setManualIp('');
+    setShowManual(false);
   };
 
   return (
@@ -126,243 +88,141 @@ export const DevicesScreen: React.FC = () => {
       contentContainerStyle={styles.content}
       showsVerticalScrollIndicator={false}
     >
-      <View>
-        <Text style={styles.title}>Connect to Your LG TV</Text>
+      <View style={styles.header}>
+        <Text style={styles.title}>Your TVs</Text>
         <Text style={styles.subtitle}>{statusMessage}</Text>
       </View>
 
-      {/* One-Tap Wi-Fi Auto-Discovery Card */}
+      {/* Nearby TVs Discovery Card */}
       <View style={styles.card}>
-        <View style={styles.switchRow}>
-          <View style={styles.switchInfo}>
-            <Text style={styles.cardTitle}>Nearby LG TVs on Wi-Fi</Text>
+        <View style={styles.cardHeader}>
+          <View style={styles.cardHeaderText}>
+            <Text style={styles.cardTitle}>Nearby LG TVs</Text>
             <Text style={styles.cardSub}>
-              Make sure your phone and LG TV are on the same Wi-Fi, then tap your TV to pair.
+              Connect your phone and TV to the same Wi-Fi, then tap your TV to pair.
             </Text>
           </View>
           {scanning && <ActivityIndicator size="small" color={colors.accent} />}
         </View>
 
-        {canAutoScan ? (
-          <>
-            {discovered.length > 0 && (
-              <View style={styles.discoveredList}>
-                {discovered.map((tv) => (
-                  <Pressable
-                    key={tv.ip}
-                    style={({ pressed }) => [styles.discoveredRow, pressed && styles.pressed]}
-                    onPress={() => connectDiscoveredTV(tv)}
-                  >
-                    <View style={styles.tvIconCircle}>
-                      <Ionicons name="tv" size={20} color={colors.accent} />
-                    </View>
-                    <View style={styles.tvInfo}>
-                      <Text style={styles.tvName}>{tv.name}</Text>
-                      <Text style={styles.tvMeta}>Tap to connect &amp; pair</Text>
-                    </View>
-                    <View style={styles.pairPill}>
-                      <Text style={styles.pairPillText}>Pair</Text>
-                    </View>
-                  </Pressable>
-                ))}
-              </View>
-            )}
+        {discovered.length > 0 && (
+          <View style={styles.list}>
+            {discovered.map((tv) => (
+              <Pressable
+                key={tv.ip}
+                style={({ pressed }) => [styles.discoveredRow, pressed && styles.pressed]}
+                onPress={() => connectDiscoveredTV(tv)}
+              >
+                <View style={styles.iconCircle}>
+                  <Ionicons name="tv" size={19} color={colors.textPrimary} />
+                </View>
+                <View style={styles.tvInfo}>
+                  <Text style={styles.tvName}>{tv.name}</Text>
+                  <Text style={styles.tvMeta}>Tap to pair</Text>
+                </View>
+                <Ionicons name="chevron-forward" size={18} color={colors.textMuted} />
+              </Pressable>
+            ))}
+          </View>
+        )}
 
-            {scanDone && discovered.length === 0 && (
-              <Text style={styles.emptyScanText}>
-                No LG TV found yet. Check that your TV is turned on and connected to the same
-                Wi-Fi, then tap Scan Again.
-              </Text>
-            )}
-
-            <Pressable
-              style={[styles.primaryBtn, scanning && styles.btnDisabled]}
-              onPress={() => void handleScanWifi()}
-              disabled={scanning}
-            >
-              <Ionicons name="search" size={17} color="#fff" />
-              <Text style={styles.primaryBtnText}>
-                {scanning ? 'Scanning Wi-Fi...' : 'Scan Wi-Fi for LG TVs'}
-              </Text>
-            </Pressable>
-          </>
-        ) : (
-          <Text style={styles.emptyScanText}>
-            Automatic Wi-Fi TV scan works in the installed Android APK. In Expo Go, open Advanced
-            Setup below to connect manually.
+        {scanDone && discovered.length === 0 && (
+          <Text style={styles.emptyText}>
+            No LG TV found on this Wi-Fi. Make sure your TV is powered on and try scanning again.
           </Text>
         )}
+
+        <Pressable
+          style={[styles.primaryBtn, scanning && styles.btnDisabled]}
+          onPress={() => void handleScanWifi()}
+          disabled={scanning || !canAutoScan}
+        >
+          <Ionicons name="search" size={17} color="#fff" />
+          <Text style={styles.primaryBtnText}>
+            {scanning ? 'Searching Wi-Fi…' : 'Scan for LG TVs'}
+          </Text>
+        </Pressable>
       </View>
 
-      {/* Saved TVs List */}
-      <View style={styles.section}>
-        <Text style={styles.sectionTitle}>Saved TVs</Text>
-        {tvs.map((tv) => {
-          const isSelected = activeTV?.id === tv.id;
-          return (
-            <Pressable
-              key={tv.id}
-              style={[styles.tvRow, isSelected && styles.tvRowSelected]}
-              onPress={() => selectTV(tv.id)}
-            >
-              <Ionicons
-                name="tv-outline"
-                size={22}
-                color={isSelected ? colors.accent : colors.textSecondary}
-              />
-              <View style={styles.tvInfo}>
-                <Text style={styles.tvName}>{tv.name}</Text>
-                <Text style={styles.tvMeta}>
-                  {tv.clientKey ? 'Paired · Ready to connect' : 'Tap Connect to pair on TV'}
-                </Text>
-              </View>
-              {tv.clientKey && (
-                <Pressable style={styles.trashBtn} onPress={() => clearPairingKey(tv.id)}>
-                  <Ionicons name="key-outline" size={18} color={colors.warning} />
+      {/* Saved TVs */}
+      {tvs.length > 0 && (
+        <View style={styles.section}>
+          <Text style={styles.sectionTitle}>Saved</Text>
+          <View style={styles.list}>
+            {tvs.map((tv) => {
+              const isSelected = activeTV?.id === tv.id;
+              const isConnected = isSelected && status === 'connected';
+              return (
+                <Pressable
+                  key={tv.id}
+                  style={({ pressed }) => [
+                    styles.tvRow,
+                    isSelected && styles.tvRowSelected,
+                    pressed && styles.pressed,
+                  ]}
+                  onPress={() => {
+                    selectTV(tv.id);
+                    if (!isConnected) connectActiveTV(tv);
+                  }}
+                >
+                  <View style={[styles.iconCircle, isConnected && styles.iconCircleActive]}>
+                    <Ionicons
+                      name="tv-outline"
+                      size={19}
+                      color={isConnected ? colors.success : colors.textSecondary}
+                    />
+                  </View>
+                  <View style={styles.tvInfo}>
+                    <Text style={styles.tvName}>{tv.name}</Text>
+                    <Text style={styles.tvMeta}>
+                      {isConnected ? 'Connected' : tv.clientKey ? 'Paired' : 'Tap to connect'}
+                    </Text>
+                  </View>
+                  {isConnected ? (
+                    <Pressable style={styles.disconnectPill} onPress={disconnectTV}>
+                      <Text style={styles.disconnectText}>Disconnect</Text>
+                    </Pressable>
+                  ) : (
+                    <Pressable style={styles.removeBtn} onPress={() => deleteTV(tv.id)}>
+                      <Ionicons name="trash-outline" size={17} color={colors.textMuted} />
+                    </Pressable>
+                  )}
                 </Pressable>
-              )}
-              {tvs.length > 1 && (
-                <Pressable style={styles.trashBtn} onPress={() => deleteTV(tv.id)}>
-                  <Ionicons name="trash-outline" size={18} color={colors.textMuted} />
-                </Pressable>
-              )}
-            </Pressable>
-          );
-        })}
-
-        <View style={styles.actionRow}>
-          <Pressable style={styles.primaryBtn} onPress={() => connectActiveTV()}>
-            <Ionicons name="wifi" size={17} color="#fff" />
-            <Text style={styles.primaryBtnText}>
-              {status === 'connected' ? 'Reconnect TV' : 'Connect'}
-            </Text>
-          </Pressable>
-          {status !== 'disconnected' && !demoMode && (
-            <Pressable style={styles.secondaryBtn} onPress={disconnectTV}>
-              <Text style={styles.secondaryBtnText}>Disconnect</Text>
-            </Pressable>
-          )}
+              );
+            })}
+          </View>
         </View>
-      </View>
+      )}
 
-      {/* Collapsible Advanced Section (Hidden from everyday users by default) */}
-      <Pressable
-        style={styles.advancedToggle}
-        onPress={() => setShowAdvanced((prev) => !prev)}
-      >
-        <Text style={styles.advancedToggleText}>Advanced Setup &amp; Diagnostics</Text>
-        <Ionicons
-          name={showAdvanced ? 'chevron-up' : 'chevron-down'}
-          size={18}
-          color={colors.textMuted}
-        />
+      {/* Subtle Manual IP Fallback */}
+      <Pressable style={styles.manualLink} onPress={() => setShowManual((v) => !v)}>
+        <Text style={styles.manualLinkText}>
+          {showManual ? 'Hide manual connection' : "Can't find your TV? Enter IP manually"}
+        </Text>
       </Pressable>
 
-      {showAdvanced && (
-        <View style={styles.advancedGroup}>
-          {/* Demo Mode Toggle */}
-          <View style={styles.card}>
-            <View style={styles.switchRow}>
-              <View style={styles.switchInfo}>
-                <Text style={styles.cardTitle}>Demo Simulator Mode</Text>
-                <Text style={styles.cardSub}>
-                  Try all buttons without a physical TV connected
-                </Text>
-              </View>
-              <Switch
-                value={demoMode}
-                onValueChange={toggleDemoMode}
-                trackColor={{ false: colors.border, true: colors.accent }}
-                thumbColor="#fff"
-              />
-            </View>
-          </View>
-
-          {/* Manual IP Entry */}
-          <View style={styles.card}>
-            <Text style={styles.cardTitle}>Add TV by IP Address</Text>
-            <TextInput
-              style={styles.input}
-              placeholder="TV Name (e.g. Living Room LG)"
-              placeholderTextColor={colors.textMuted}
-              value={name}
-              onChangeText={setName}
-            />
-            <TextInput
-              style={styles.input}
-              placeholder="TV IP Address (e.g. 192.168.1.88)"
-              placeholderTextColor={colors.textMuted}
-              value={ip}
-              onChangeText={setIp}
-              keyboardType="numbers-and-punctuation"
-              autoCapitalize="none"
-            />
-            <View style={styles.switchRow}>
-              <View style={styles.switchInfo}>
-                <Text style={styles.smallLabel}>Prefer Encrypted Port 3001 (Recommended)</Text>
-                <Text style={styles.cardSub}>
-                  App automatically falls back between Port 3001 and 3000.
-                </Text>
-              </View>
-              <Switch
-                value={secure}
-                onValueChange={setSecure}
-                trackColor={{ false: colors.border, true: colors.accent }}
-                thumbColor="#fff"
-              />
-            </View>
-            {formError && <Text style={styles.errorText}>{formError}</Text>}
-            <Pressable style={styles.secondaryBtnFull} onPress={handleAddManualTV}>
-              <Ionicons name="add-circle-outline" size={18} color={colors.textPrimary} />
-              <Text style={styles.secondaryBtnText}>Save TV Profile</Text>
-            </Pressable>
-          </View>
-
-          {/* Optional Local PC Bridge (only needed for Expo Go) */}
-          <View style={styles.card}>
-            <Text style={styles.cardTitle}>Optional PC Bridge (Expo Go Only)</Text>
-            <Text style={styles.cardSub}>
-              Not needed in the installed Android APK. Only used if testing inside Expo Go.
-            </Text>
-            <TextInput
-              style={styles.input}
-              placeholder="PC Bridge Address (e.g. 192.168.1.148:3030)"
-              placeholderTextColor={colors.textMuted}
-              value={bridgeInput}
-              onChangeText={setBridgeInput}
-              autoCapitalize="none"
-              autoCorrect={false}
-            />
-            <View style={styles.actionRow}>
-              <Pressable style={styles.secondaryBtnFullFlex} onPress={handleEnableBridge}>
-                <Text style={styles.secondaryBtnText}>Use Bridge</Text>
-              </Pressable>
-              {activeTV?.bridgeUrl && (
-                <Pressable style={styles.secondaryBtn} onPress={handleDisableBridge}>
-                  <Text style={styles.secondaryBtnText}>Direct</Text>
-                </Pressable>
-              )}
-            </View>
-          </View>
-
-          {/* Connection Log */}
-          {connectionLogs.length > 0 && (
-            <View style={styles.card}>
-              <View style={styles.switchRow}>
-                <Text style={styles.cardTitle}>Connection Log</Text>
-                <Pressable onPress={clearLogs}>
-                  <Text style={styles.clearText}>Clear</Text>
-                </Pressable>
-              </View>
-              <View style={styles.logBox}>
-                {connectionLogs.slice(0, 8).map((entry, idx) => (
-                  <Text key={`${idx}_${entry.slice(0, 12)}`} style={styles.logLine}>
-                    {entry}
-                  </Text>
-                ))}
-              </View>
-            </View>
-          )}
+      {showManual && (
+        <View style={styles.card}>
+          <TextInput
+            style={styles.input}
+            placeholder="TV Name (optional)"
+            placeholderTextColor={colors.textMuted}
+            value={manualName}
+            onChangeText={setManualName}
+          />
+          <TextInput
+            style={styles.input}
+            placeholder="TV IP Address (e.g. 192.168.1.88)"
+            placeholderTextColor={colors.textMuted}
+            value={manualIp}
+            onChangeText={setManualIp}
+            keyboardType="numbers-and-punctuation"
+            autoCapitalize="none"
+          />
+          {formError && <Text style={styles.errorText}>{formError}</Text>}
+          <Pressable style={styles.secondaryBtn} onPress={handleManualConnect}>
+            <Text style={styles.secondaryBtnText}>Connect</Text>
+          </Pressable>
         </View>
       )}
     </ScrollView>
@@ -375,112 +235,99 @@ const styles = StyleSheet.create({
     backgroundColor: colors.bg,
   },
   content: {
-    padding: spacing.lg,
-    gap: spacing.lg,
+    paddingHorizontal: spacing.xl,
+    paddingTop: spacing.sm,
     paddingBottom: spacing.xxl,
+    gap: spacing.xl,
+  },
+  header: {
+    gap: 4,
   },
   title: {
     color: colors.textPrimary,
-    fontSize: 22,
+    fontSize: 24,
     fontWeight: '800',
+    letterSpacing: -0.4,
   },
   subtitle: {
-    color: colors.textSecondary,
+    color: colors.textMuted,
     fontSize: 13,
-    marginTop: 4,
-  },
-  section: {
-    gap: spacing.sm,
-  },
-  sectionTitle: {
-    color: colors.textSecondary,
-    fontSize: 12,
-    fontWeight: '700',
-    letterSpacing: 0.8,
-    textTransform: 'uppercase',
   },
   card: {
     backgroundColor: colors.surface,
-    borderRadius: radius.lg,
+    borderRadius: radius.xl,
     borderWidth: 1,
-    borderColor: colors.border,
+    borderColor: colors.borderSubtle,
     padding: spacing.lg,
     gap: spacing.md,
   },
-  cardTitle: {
-    color: colors.textPrimary,
-    fontSize: 15,
-    fontWeight: '700',
-  },
-  cardSub: {
-    color: colors.textMuted,
-    fontSize: 12,
-    marginTop: 2,
-  },
-  smallLabel: {
-    color: colors.textPrimary,
-    fontSize: 13,
-    fontWeight: '600',
-  },
-  switchRow: {
+  cardHeader: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
     gap: spacing.md,
   },
-  switchInfo: {
+  cardHeaderText: {
     flex: 1,
+    gap: 3,
   },
-  discoveredList: {
+  cardTitle: {
+    color: colors.textPrimary,
+    fontSize: 16,
+    fontWeight: '700',
+  },
+  cardSub: {
+    color: colors.textMuted,
+    fontSize: 12,
+    lineHeight: 17,
+  },
+  section: {
+    gap: spacing.sm,
+  },
+  sectionTitle: {
+    color: colors.textMuted,
+    fontSize: 12,
+    fontWeight: '700',
+    letterSpacing: 0.8,
+    textTransform: 'uppercase',
+    paddingLeft: 4,
+  },
+  list: {
     gap: spacing.sm,
   },
   discoveredRow: {
     flexDirection: 'row',
     alignItems: 'center',
     backgroundColor: colors.bg,
-    borderRadius: radius.md,
-    borderWidth: 1,
-    borderColor: colors.accentBorder,
-    padding: spacing.md,
-    gap: spacing.md,
-  },
-  tvIconCircle: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    backgroundColor: colors.accentSoft,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  pairPill: {
-    paddingHorizontal: 14,
-    paddingVertical: 7,
-    borderRadius: radius.pill,
-    backgroundColor: colors.accent,
-  },
-  pairPillText: {
-    color: '#fff',
-    fontSize: 12,
-    fontWeight: '700',
-  },
-  emptyScanText: {
-    color: colors.textSecondary,
-    fontSize: 13,
-    lineHeight: 19,
-  },
-  tvRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: colors.surface,
-    borderRadius: radius.md,
+    borderRadius: radius.lg,
     borderWidth: 1,
     borderColor: colors.border,
     padding: spacing.md,
     gap: spacing.md,
   },
+  tvRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: colors.surface,
+    borderRadius: radius.lg,
+    borderWidth: 1,
+    borderColor: colors.borderSubtle,
+    padding: spacing.md,
+    gap: spacing.md,
+  },
   tvRowSelected: {
-    borderColor: colors.accentBorder,
-    backgroundColor: colors.accentSoft,
+    borderColor: colors.border,
+  },
+  iconCircle: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    backgroundColor: colors.surfaceElevated,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  iconCircleActive: {
+    backgroundColor: colors.successSoft,
   },
   tvInfo: {
     flex: 1,
@@ -495,18 +342,28 @@ const styles = StyleSheet.create({
     color: colors.textMuted,
     fontSize: 12,
   },
-  trashBtn: {
-    padding: 6,
+  disconnectPill: {
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: radius.pill,
+    backgroundColor: colors.surfaceElevated,
   },
-  actionRow: {
-    flexDirection: 'row',
-    gap: spacing.sm,
-    marginTop: 4,
+  disconnectText: {
+    color: colors.textSecondary,
+    fontSize: 12,
+    fontWeight: '600',
+  },
+  removeBtn: {
+    padding: 8,
+  },
+  emptyText: {
+    color: colors.textSecondary,
+    fontSize: 13,
+    lineHeight: 18,
   },
   primaryBtn: {
-    flex: 1,
-    height: 46,
-    borderRadius: radius.md,
+    height: 48,
+    borderRadius: radius.pill,
     backgroundColor: colors.accent,
     flexDirection: 'row',
     alignItems: 'center',
@@ -521,58 +378,14 @@ const styles = StyleSheet.create({
     fontSize: 14,
     fontWeight: '700',
   },
-  secondaryBtn: {
-    paddingHorizontal: 16,
-    height: 46,
-    borderRadius: radius.md,
-    backgroundColor: colors.surfaceElevated,
-    borderWidth: 1,
-    borderColor: colors.border,
-    alignItems: 'center',
-    justifyContent: 'center',
+  manualLink: {
+    alignSelf: 'center',
+    paddingVertical: spacing.xs,
   },
-  secondaryBtnFull: {
-    height: 46,
-    borderRadius: radius.md,
-    backgroundColor: colors.surfaceElevated,
-    borderWidth: 1,
-    borderColor: colors.border,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 8,
-  },
-  secondaryBtnFullFlex: {
-    flex: 1,
-    height: 46,
-    borderRadius: radius.md,
-    backgroundColor: colors.surfaceElevated,
-    borderWidth: 1,
-    borderColor: colors.border,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  secondaryBtnText: {
-    color: colors.textPrimary,
-    fontSize: 14,
-    fontWeight: '700',
-  },
-  advancedToggle: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingVertical: spacing.md,
-    paddingHorizontal: spacing.sm,
-    borderTopWidth: 1,
-    borderTopColor: colors.borderSubtle,
-  },
-  advancedToggleText: {
+  manualLinkText: {
     color: colors.textMuted,
-    fontSize: 13,
+    fontSize: 12,
     fontWeight: '600',
-  },
-  advancedGroup: {
-    gap: spacing.md,
   },
   input: {
     height: 46,
@@ -589,23 +402,17 @@ const styles = StyleSheet.create({
     fontSize: 12,
     fontWeight: '600',
   },
-  clearText: {
-    color: colors.textMuted,
-    fontSize: 12,
-    fontWeight: '600',
+  secondaryBtn: {
+    height: 46,
+    borderRadius: radius.pill,
+    backgroundColor: colors.surfaceElevated,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
-  logBox: {
-    backgroundColor: colors.bg,
-    borderRadius: radius.md,
-    borderWidth: 1,
-    borderColor: colors.borderSubtle,
-    padding: spacing.md,
-    gap: 5,
-  },
-  logLine: {
-    color: colors.textSecondary,
-    fontSize: 11,
-    fontFamily: 'monospace',
+  secondaryBtnText: {
+    color: colors.textPrimary,
+    fontSize: 14,
+    fontWeight: '700',
   },
   pressed: {
     backgroundColor: colors.surfacePressed,

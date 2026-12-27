@@ -5,15 +5,13 @@ import { useRemote } from '../context/RemoteContext';
 import { colors, radius, spacing } from '../theme/colors';
 
 export const AppsScreen: React.FC = () => {
-  const { apps, tvState, launchApp, refreshAppsAndInputs } = useRemote();
+  const { apps, tvState, launchApp } = useRemote();
   const [query, setQuery] = useState('');
 
   const filteredApps = useMemo(() => {
     const q = query.trim().toLowerCase();
     if (!q) return apps;
-    return apps.filter(
-      (a) => a.title.toLowerCase().includes(q) || a.id.toLowerCase().includes(q)
-    );
+    return apps.filter((a) => a.title.toLowerCase().includes(q));
   }, [apps, query]);
 
   return (
@@ -22,31 +20,20 @@ export const AppsScreen: React.FC = () => {
       contentContainerStyle={styles.content}
       showsVerticalScrollIndicator={false}
     >
-      <View style={styles.headerRow}>
-        <View>
-          <Text style={styles.title}>TV Apps</Text>
-          <Text style={styles.subtitle}>Tap any app to launch it on your LG TV</Text>
-        </View>
-        <Pressable
-          style={({ pressed }) => [styles.refreshBtn, pressed && styles.pressed]}
-          onPress={() => void refreshAppsAndInputs()}
-        >
-          <Ionicons name="refresh" size={18} color={colors.textPrimary} />
-        </Pressable>
-      </View>
+      <Text style={styles.title}>Apps</Text>
 
       <View style={styles.searchWrap}>
-        <Ionicons name="search" size={17} color={colors.textMuted} />
+        <Ionicons name="search" size={16} color={colors.textMuted} />
         <TextInput
           style={styles.searchInput}
-          placeholder="Search installed apps..."
+          placeholder="Search apps"
           placeholderTextColor={colors.textMuted}
           value={query}
           onChangeText={setQuery}
         />
         {query.length > 0 && (
           <Pressable onPress={() => setQuery('')}>
-            <Ionicons name="close-circle" size={18} color={colors.textMuted} />
+            <Ionicons name="close-circle" size={17} color={colors.textMuted} />
           </Pressable>
         )}
       </View>
@@ -54,7 +41,7 @@ export const AppsScreen: React.FC = () => {
       <View style={styles.grid}>
         {filteredApps.map((app) => {
           const isActive = tvState.activeAppId === app.id;
-          const badgeColor = app.iconColor ?? colors.accent;
+          const badgeColor = app.iconColor ?? colors.surfaceElevated;
           const initials = app.title
             .split(' ')
             .slice(0, 2)
@@ -71,14 +58,11 @@ export const AppsScreen: React.FC = () => {
               ]}
               onPress={() => launchApp(app)}
             >
-              <View style={[styles.appAvatar, { backgroundColor: badgeColor }]}>
+              <View style={[styles.appIcon, { backgroundColor: badgeColor }]}>
                 <Text style={styles.avatarText}>{initials || 'TV'}</Text>
               </View>
               <Text style={styles.appName} numberOfLines={1}>
                 {app.title}
-              </Text>
-              <Text style={styles.appCategory} numberOfLines={1}>
-                {isActive ? 'Running' : app.category ?? 'webOS App'}
               </Text>
             </Pressable>
           );
@@ -94,43 +78,25 @@ const styles = StyleSheet.create({
     backgroundColor: colors.bg,
   },
   content: {
-    padding: spacing.lg,
-    gap: spacing.lg,
+    paddingHorizontal: spacing.xl,
+    paddingTop: spacing.sm,
     paddingBottom: spacing.xxl,
-  },
-  headerRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
+    gap: spacing.lg,
   },
   title: {
     color: colors.textPrimary,
-    fontSize: 22,
+    fontSize: 24,
     fontWeight: '800',
-  },
-  subtitle: {
-    color: colors.textMuted,
-    fontSize: 13,
-    marginTop: 2,
-  },
-  refreshBtn: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    backgroundColor: colors.surface,
-    borderWidth: 1,
-    borderColor: colors.border,
-    alignItems: 'center',
-    justifyContent: 'center',
+    letterSpacing: -0.4,
   },
   searchWrap: {
     flexDirection: 'row',
     alignItems: 'center',
     backgroundColor: colors.surface,
-    borderRadius: radius.md,
+    borderRadius: radius.pill,
     borderWidth: 1,
-    borderColor: colors.border,
-    paddingHorizontal: spacing.md,
+    borderColor: colors.borderSubtle,
+    paddingHorizontal: spacing.lg,
     height: 44,
     gap: spacing.sm,
   },
@@ -147,36 +113,33 @@ const styles = StyleSheet.create({
   card: {
     width: '47.5%',
     backgroundColor: colors.surface,
-    borderRadius: radius.lg,
+    borderRadius: radius.xl,
     borderWidth: 1,
-    borderColor: colors.border,
+    borderColor: colors.borderSubtle,
     padding: spacing.lg,
-    gap: spacing.sm,
+    alignItems: 'flex-start',
+    gap: spacing.md,
   },
   cardActive: {
     borderColor: colors.accentBorder,
     backgroundColor: colors.accentSoft,
   },
-  appAvatar: {
+  appIcon: {
     width: 44,
     height: 44,
-    borderRadius: 12,
+    borderRadius: 14,
     alignItems: 'center',
     justifyContent: 'center',
   },
   avatarText: {
     color: '#fff',
-    fontSize: 16,
+    fontSize: 15,
     fontWeight: '800',
   },
   appName: {
     color: colors.textPrimary,
     fontSize: 15,
     fontWeight: '700',
-  },
-  appCategory: {
-    color: colors.textMuted,
-    fontSize: 12,
   },
   pressed: {
     backgroundColor: colors.surfacePressed,

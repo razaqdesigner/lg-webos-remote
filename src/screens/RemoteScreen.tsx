@@ -8,15 +8,13 @@ import { VolumeChannelBar } from '../components/VolumeChannelBar';
 import { MediaControls } from '../components/MediaControls';
 import { NumpadModal } from '../components/NumpadModal';
 import { KeyboardModal } from '../components/KeyboardModal';
+import { InputsModal } from '../components/InputsModal';
 import { colors, radius, spacing } from '../theme/colors';
 
-interface RemoteScreenProps {
-  onOpenInputs: () => void;
-}
-
-export const RemoteScreen: React.FC<RemoteScreenProps> = ({ onOpenInputs }) => {
+export const RemoteScreen: React.FC = () => {
   const {
     tvState,
+    inputs,
     sendButton,
     moveCursor,
     clickCursor,
@@ -28,20 +26,19 @@ export const RemoteScreen: React.FC<RemoteScreenProps> = ({ onOpenInputs }) => {
     channelDown,
     mediaPlay,
     mediaPause,
-    mediaStop,
     mediaRewind,
     mediaFastForward,
-    powerOff,
+    switchInput,
     sendText,
     playYouTubeLink,
     sendEnter,
     sendBackspace,
-    sendToast,
   } = useRemote();
 
   const [navMode, setNavMode] = useState<'dpad' | 'trackpad'>('dpad');
   const [numpadOpen, setNumpadOpen] = useState(false);
   const [keyboardOpen, setKeyboardOpen] = useState(false);
+  const [inputsOpen, setInputsOpen] = useState(false);
 
   return (
     <ScrollView
@@ -49,53 +46,25 @@ export const RemoteScreen: React.FC<RemoteScreenProps> = ({ onOpenInputs }) => {
       contentContainerStyle={styles.content}
       showsVerticalScrollIndicator={false}
     >
-      {/* Top Action Row: Power, Nav Mode Switch, Inputs */}
-      <View style={styles.topActions}>
+      {/* Minimal Mode Pill */}
+      <View style={styles.segmented}>
         <Pressable
-          accessibilityLabel="Power Off"
-          style={({ pressed }) => [styles.powerBtn, pressed && styles.powerPressed]}
-          onPress={powerOff}
+          style={[styles.segBtn, navMode === 'dpad' && styles.segBtnActive]}
+          onPress={() => setNavMode('dpad')}
         >
-          <Ionicons name="power" size={22} color="#fff" />
+          <Text style={[styles.segText, navMode === 'dpad' && styles.segTextActive]}>D-Pad</Text>
         </Pressable>
-
-        <View style={styles.segmented}>
-          <Pressable
-            style={[styles.segBtn, navMode === 'dpad' && styles.segBtnActive]}
-            onPress={() => setNavMode('dpad')}
-          >
-            <Ionicons
-              name="compass-outline"
-              size={15}
-              color={navMode === 'dpad' ? colors.textPrimary : colors.textMuted}
-            />
-            <Text style={[styles.segText, navMode === 'dpad' && styles.segTextActive]}>D-Pad</Text>
-          </Pressable>
-          <Pressable
-            style={[styles.segBtn, navMode === 'trackpad' && styles.segBtnActive]}
-            onPress={() => setNavMode('trackpad')}
-          >
-            <Ionicons
-              name="hand-left-outline"
-              size={15}
-              color={navMode === 'trackpad' ? colors.textPrimary : colors.textMuted}
-            />
-            <Text style={[styles.segText, navMode === 'trackpad' && styles.segTextActive]}>
-              Magic Pad
-            </Text>
-          </Pressable>
-        </View>
-
         <Pressable
-          accessibilityLabel="Inputs"
-          style={({ pressed }) => [styles.iconBtn, pressed && styles.pressed]}
-          onPress={onOpenInputs}
+          style={[styles.segBtn, navMode === 'trackpad' && styles.segBtnActive]}
+          onPress={() => setNavMode('trackpad')}
         >
-          <Ionicons name="log-in-outline" size={21} color={colors.textPrimary} />
+          <Text style={[styles.segText, navMode === 'trackpad' && styles.segTextActive]}>
+            Trackpad
+          </Text>
         </Pressable>
       </View>
 
-      {/* Center Navigation: D-Pad or Magic Trackpad */}
+      {/* Center Navigation Surface */}
       <View style={styles.navCenter}>
         {navMode === 'dpad' ? (
           <DPadControl onPress={sendButton} />
@@ -108,50 +77,37 @@ export const RemoteScreen: React.FC<RemoteScreenProps> = ({ onOpenInputs }) => {
         )}
       </View>
 
-      {/* Core Navigation Bar: Back, Home, Settings/Menu, Info, Exit */}
-      <View style={styles.quickNavRow}>
+      {/* Core 3-Button Row: Back, Home, Source */}
+      <View style={styles.coreNavRow}>
         <Pressable
           accessibilityLabel="Back"
-          style={({ pressed }) => [styles.navPill, pressed && styles.pressed]}
+          style={({ pressed }) => [styles.navBtn, pressed && styles.pressed]}
           onPress={() => sendButton('BACK')}
         >
-          <Ionicons name="arrow-back" size={19} color={colors.textPrimary} />
-          <Text style={styles.navLabel}>Back</Text>
+          <Ionicons name="arrow-back" size={20} color={colors.textPrimary} />
         </Pressable>
 
         <Pressable
           accessibilityLabel="Home"
-          style={({ pressed }) => [styles.navPill, styles.homePill, pressed && styles.pressed]}
+          style={({ pressed }) => [styles.navBtn, styles.homeBtn, pressed && styles.pressed]}
           onPress={() => sendButton('HOME')}
         >
-          <Ionicons name="home" size={19} color={colors.accent} />
-          <Text style={[styles.navLabel, { color: colors.textPrimary }]}>Home</Text>
+          <Ionicons name="home-outline" size={21} color={colors.textPrimary} />
         </Pressable>
 
         <Pressable
-          accessibilityLabel="Settings Menu"
-          style={({ pressed }) => [styles.navPill, pressed && styles.pressed]}
-          onPress={() => sendButton('MENU')}
+          accessibilityLabel="Input Source"
+          style={({ pressed }) => [styles.navBtn, pressed && styles.pressed]}
+          onPress={() => setInputsOpen(true)}
         >
-          <Ionicons name="settings-outline" size={19} color={colors.textPrimary} />
-          <Text style={styles.navLabel}>Menu</Text>
-        </Pressable>
-
-        <Pressable
-          accessibilityLabel="Exit"
-          style={({ pressed }) => [styles.navPill, pressed && styles.pressed]}
-          onPress={() => sendButton('EXIT')}
-        >
-          <Ionicons name="close-circle-outline" size={19} color={colors.textPrimary} />
-          <Text style={styles.navLabel}>Exit</Text>
+          <Ionicons name="log-in-outline" size={21} color={colors.textPrimary} />
         </Pressable>
       </View>
 
-      {/* Volume & Channel Rockers + Mute / Numpad / Keyboard */}
+      {/* Volume & Channel Pill Rockers + Mute / Keyboard / 123 */}
       <VolumeChannelBar
         volume={tvState.volume}
         muted={tvState.muted}
-        channelNumber={tvState.channelNumber}
         onVolumeUp={volumeUp}
         onVolumeDown={volumeDown}
         onToggleMute={toggleMute}
@@ -161,14 +117,12 @@ export const RemoteScreen: React.FC<RemoteScreenProps> = ({ onOpenInputs }) => {
         onOpenKeyboard={() => setKeyboardOpen(true)}
       />
 
-      {/* Media Playback & LG Color Keys */}
+      {/* Minimal Media Bar */}
       <MediaControls
         onRewind={mediaRewind}
         onPlay={mediaPlay}
         onPause={mediaPause}
-        onStop={mediaStop}
         onFastForward={mediaFastForward}
-        onColorButton={(btn) => sendButton(btn)}
       />
 
       <NumpadModal
@@ -184,7 +138,14 @@ export const RemoteScreen: React.FC<RemoteScreenProps> = ({ onOpenInputs }) => {
         onPlayYouTubeLink={playYouTubeLink}
         onSendEnter={sendEnter}
         onSendBackspace={sendBackspace}
-        onSendToast={sendToast}
+      />
+
+      <InputsModal
+        visible={inputsOpen}
+        inputs={inputs}
+        activeInputId={tvState.activeInputId}
+        onSelect={switchInput}
+        onClose={() => setInputsOpen(false)}
       />
     </ScrollView>
   );
@@ -196,61 +157,26 @@ const styles = StyleSheet.create({
     backgroundColor: colors.bg,
   },
   content: {
-    paddingHorizontal: spacing.lg,
-    paddingTop: spacing.md,
-    paddingBottom: spacing.xxl,
-    gap: spacing.lg,
+    paddingHorizontal: spacing.xl,
+    paddingTop: spacing.xs,
+    paddingBottom: spacing.xl,
+    gap: spacing.xl,
     alignItems: 'center',
-  },
-  topActions: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    width: '100%',
-    gap: spacing.sm,
-  },
-  powerBtn: {
-    width: 48,
-    height: 48,
-    borderRadius: 24,
-    backgroundColor: colors.accent,
-    alignItems: 'center',
-    justifyContent: 'center',
-    shadowColor: colors.accent,
-    shadowOpacity: 0.4,
-    shadowRadius: 10,
-    shadowOffset: { width: 0, height: 3 },
-    elevation: 4,
-  },
-  powerPressed: {
-    opacity: 0.8,
-  },
-  iconBtn: {
-    width: 48,
-    height: 48,
-    borderRadius: 24,
-    backgroundColor: colors.surface,
-    borderWidth: 1,
-    borderColor: colors.border,
-    alignItems: 'center',
-    justifyContent: 'center',
   },
   segmented: {
-    flex: 1,
     flexDirection: 'row',
+    width: 210,
     backgroundColor: colors.surface,
     borderRadius: radius.pill,
     borderWidth: 1,
-    borderColor: colors.border,
-    padding: 4,
+    borderColor: colors.borderSubtle,
+    padding: 3,
   },
   segBtn: {
     flex: 1,
-    flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 6,
-    paddingVertical: 8,
+    paddingVertical: 7,
     borderRadius: radius.pill,
   },
   segBtnActive: {
@@ -259,41 +185,35 @@ const styles = StyleSheet.create({
   segText: {
     color: colors.textMuted,
     fontSize: 12,
-    fontWeight: '700',
+    fontWeight: '600',
   },
   segTextActive: {
     color: colors.textPrimary,
+    fontWeight: '700',
   },
   navCenter: {
     width: '100%',
     alignItems: 'center',
     justifyContent: 'center',
-    paddingVertical: 4,
   },
-  quickNavRow: {
+  coreNavRow: {
     flexDirection: 'row',
     width: '100%',
-    gap: spacing.sm,
+    gap: spacing.md,
   },
-  navPill: {
+  navBtn: {
     flex: 1,
-    height: 52,
-    borderRadius: radius.md,
+    height: 48,
+    borderRadius: radius.pill,
     backgroundColor: colors.surface,
     borderWidth: 1,
-    borderColor: colors.border,
+    borderColor: colors.borderSubtle,
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 2,
   },
-  homePill: {
-    borderColor: colors.accentBorder,
-    backgroundColor: colors.accentSoft,
-  },
-  navLabel: {
-    color: colors.textSecondary,
-    fontSize: 11,
-    fontWeight: '600',
+  homeBtn: {
+    backgroundColor: colors.surfaceElevated,
+    borderColor: colors.border,
   },
   pressed: {
     backgroundColor: colors.surfacePressed,

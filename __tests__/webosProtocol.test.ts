@@ -11,6 +11,7 @@ import {
   encodePointerScroll,
   extractYouTubeVideoId,
   isValidIPv4,
+  normalizeVolumePayload,
   parseSSAPMessage,
   SSAP_URIS,
 } from '../src/services/webosProtocol.ts';
@@ -92,4 +93,20 @@ test('extractYouTubeVideoId parses watch, short, shorts, live URLs and raw IDs',
   assert.equal(extractYouTubeVideoId('https://www.youtube.com/shorts/dQw4w9WgXcQ'), 'dQw4w9WgXcQ');
   assert.equal(extractYouTubeVideoId('dQw4w9WgXcQ'), 'dQw4w9WgXcQ');
   assert.equal(extractYouTubeVideoId('not a youtube link'), null);
+});
+
+test('normalizeVolumePayload handles modern volumeStatus and legacy volume formats', () => {
+  assert.deepEqual(
+    normalizeVolumePayload({ volumeStatus: { volume: 59, muteStatus: false } }),
+    { volume: 59, muted: false }
+  );
+  assert.deepEqual(
+    normalizeVolumePayload({ volumeStatus: { volume: 0, muteStatus: true } }),
+    { volume: 0, muted: true }
+  );
+  assert.deepEqual(normalizeVolumePayload({ volume: 32, muted: false }), {
+    volume: 32,
+    muted: false,
+  });
+  assert.equal(normalizeVolumePayload({}), null);
 });

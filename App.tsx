@@ -8,7 +8,6 @@ import { StatusHeader } from './src/components/StatusHeader';
 import { TabBar, TabKey } from './src/components/TabBar';
 import { RemoteScreen } from './src/screens/RemoteScreen';
 import { AppsScreen } from './src/screens/AppsScreen';
-import { InputsScreen } from './src/screens/InputsScreen';
 import { DevicesScreen } from './src/screens/DevicesScreen';
 import { colors } from './src/theme/colors';
 
@@ -24,11 +23,8 @@ function AppShell() {
       <View style={styles.frame}>
         <StatusHeader onOpenDevices={() => setActiveTab('devices')} />
         <View style={styles.body}>
-          {activeTab === 'remote' && (
-            <RemoteScreen onOpenInputs={() => setActiveTab('inputs')} />
-          )}
+          {activeTab === 'remote' && <RemoteScreen />}
           {activeTab === 'apps' && <AppsScreen />}
-          {activeTab === 'inputs' && <InputsScreen />}
           {activeTab === 'devices' && <DevicesScreen />}
         </View>
         <TabBar activeTab={activeTab} onSelect={setActiveTab} />

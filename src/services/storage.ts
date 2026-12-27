@@ -4,23 +4,15 @@ import { TVProfile } from '../types/webos';
 const TVS_STORAGE_KEY = '@lg_webos_remote/tvs_v1';
 const ACTIVE_TV_STORAGE_KEY = '@lg_webos_remote/active_tv_v1';
 
-export const DEFAULT_TV_PROFILES: TVProfile[] = [
-  {
-    id: 'living-room-lg',
-    name: 'Living Room OLED',
-    ip: '192.168.1.50',
-    port: 3000,
-    secure: false,
-  },
-];
+export const DEFAULT_TV_PROFILES: TVProfile[] = [];
 
 export async function loadSavedTVs(): Promise<TVProfile[]> {
   try {
     const raw = await AsyncStorage.getItem(TVS_STORAGE_KEY);
     if (!raw) return DEFAULT_TV_PROFILES;
     const parsed = JSON.parse(raw);
-    if (Array.isArray(parsed) && parsed.length > 0) {
-      return parsed as TVProfile[];
+    if (Array.isArray(parsed)) {
+      return parsed.filter((t: TVProfile) => t.id !== 'living-room-lg') as TVProfile[];
     }
     return DEFAULT_TV_PROFILES;
   } catch {

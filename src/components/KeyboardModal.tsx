@@ -19,7 +19,6 @@ interface KeyboardModalProps {
   onPlayYouTubeLink: (urlOrId: string) => boolean;
   onSendEnter: () => void;
   onSendBackspace: () => void;
-  onSendToast: (message: string) => void;
 }
 
 export const KeyboardModal: React.FC<KeyboardModalProps> = ({
@@ -29,10 +28,8 @@ export const KeyboardModal: React.FC<KeyboardModalProps> = ({
   onPlayYouTubeLink,
   onSendEnter,
   onSendBackspace,
-  onSendToast,
 }) => {
   const [text, setText] = useState('');
-  const [toastText, setToastText] = useState('');
   const [ytError, setYtError] = useState<string | null>(null);
 
   const handleSend = () => {
@@ -46,18 +43,12 @@ export const KeyboardModal: React.FC<KeyboardModalProps> = ({
     if (!text.trim()) return;
     const ok = onPlayYouTubeLink(text.trim());
     if (!ok) {
-      setYtError('Paste a valid YouTube link (e.g. https://youtu.be/...) or 11-char video ID.');
+      setYtError('Paste a valid YouTube link (e.g. https://youtu.be/...)');
       return;
     }
     setYtError(null);
     setText('');
     onClose();
-  };
-
-  const handleSendToast = () => {
-    if (!toastText.trim()) return;
-    onSendToast(toastText.trim());
-    setToastText('');
   };
 
   return (
@@ -68,18 +59,18 @@ export const KeyboardModal: React.FC<KeyboardModalProps> = ({
       >
         <Pressable style={styles.backdropTap} onPress={onClose} />
         <View style={styles.sheet}>
+          <View style={styles.handle} />
           <View style={styles.header}>
-            <Text style={styles.title}>TV Keyboard & Toast</Text>
+            <Text style={styles.title}>Keyboard</Text>
             <Pressable style={styles.closeBtn} onPress={onClose}>
-              <Ionicons name="close" size={20} color={colors.textPrimary} />
+              <Ionicons name="close" size={18} color={colors.textPrimary} />
             </Pressable>
           </View>
 
-          <Text style={styles.label}>Type into TV input box or paste a YouTube link</Text>
           <View style={styles.inputRow}>
             <TextInput
               style={styles.input}
-              placeholder="Text or YouTube link (youtu.be/...)"
+              placeholder="Type text or paste YouTube link..."
               placeholderTextColor={colors.textMuted}
               value={text}
               onChangeText={(val) => {
@@ -98,13 +89,7 @@ export const KeyboardModal: React.FC<KeyboardModalProps> = ({
             <Ionicons name="logo-youtube" size={18} color="#FF0000" />
             <Text style={styles.secondaryBtnText}>Play YouTube Link on TV</Text>
           </Pressable>
-          {ytError ? (
-            <Text style={styles.errorText}>{ytError}</Text>
-          ) : (
-            <Text style={styles.hint}>
-              Paste any YouTube video/Shorts URL to open it directly on your TV.
-            </Text>
-          )}
+          {ytError && <Text style={styles.errorText}>{ytError}</Text>}
 
           <View style={styles.quickRow}>
             <Pressable style={styles.secondaryBtn} onPress={onSendBackspace}>
@@ -113,25 +98,7 @@ export const KeyboardModal: React.FC<KeyboardModalProps> = ({
             </Pressable>
             <Pressable style={styles.secondaryBtn} onPress={onSendEnter}>
               <Ionicons name="return-down-back-outline" size={18} color={colors.textPrimary} />
-              <Text style={styles.secondaryBtnText}>Enter / Search</Text>
-            </Pressable>
-          </View>
-
-          <View style={styles.divider} />
-
-          <Text style={styles.label}>Show a notification banner on TV screen</Text>
-          <View style={styles.inputRow}>
-            <TextInput
-              style={styles.input}
-              placeholder="e.g. Dinner is ready!"
-              placeholderTextColor={colors.textMuted}
-              value={toastText}
-              onChangeText={setToastText}
-              returnKeyType="send"
-              onSubmitEditing={handleSendToast}
-            />
-            <Pressable style={styles.secondaryActionBtn} onPress={handleSendToast}>
-              <Text style={styles.secondaryBtnText}>Toast</Text>
+              <Text style={styles.secondaryBtnText}>Enter</Text>
             </Pressable>
           </View>
         </View>
@@ -155,9 +122,17 @@ const styles = StyleSheet.create({
     borderTopRightRadius: radius.xl,
     borderTopWidth: 1,
     borderColor: colors.border,
-    padding: spacing.xl,
+    paddingHorizontal: spacing.xl,
+    paddingTop: spacing.md,
     paddingBottom: 34,
     gap: spacing.md,
+  },
+  handle: {
+    width: 38,
+    height: 4,
+    borderRadius: 99,
+    backgroundColor: colors.border,
+    alignSelf: 'center',
   },
   header: {
     flexDirection: 'row',
@@ -170,17 +145,12 @@ const styles = StyleSheet.create({
     fontWeight: '700',
   },
   closeBtn: {
-    width: 34,
-    height: 34,
-    borderRadius: 17,
+    width: 32,
+    height: 32,
+    borderRadius: 16,
     backgroundColor: colors.surfaceElevated,
     alignItems: 'center',
     justifyContent: 'center',
-  },
-  label: {
-    color: colors.textSecondary,
-    fontSize: 12,
-    fontWeight: '600',
   },
   inputRow: {
     flexDirection: 'row',
@@ -210,16 +180,6 @@ const styles = StyleSheet.create({
     fontSize: 14,
     fontWeight: '700',
   },
-  secondaryActionBtn: {
-    paddingHorizontal: 16,
-    height: 46,
-    borderRadius: radius.md,
-    backgroundColor: colors.surfaceElevated,
-    borderWidth: 1,
-    borderColor: colors.border,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
   quickRow: {
     flexDirection: 'row',
     gap: spacing.sm,
@@ -230,7 +190,7 @@ const styles = StyleSheet.create({
     borderRadius: radius.md,
     backgroundColor: colors.surfaceElevated,
     borderWidth: 1,
-    borderColor: colors.border,
+    borderColor: colors.borderSubtle,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
@@ -241,30 +201,20 @@ const styles = StyleSheet.create({
     fontSize: 13,
     fontWeight: '600',
   },
-  divider: {
-    height: 1,
-    backgroundColor: colors.borderSubtle,
-    marginVertical: 2,
-  },
   youtubeBtn: {
     height: 44,
     borderRadius: radius.md,
     backgroundColor: colors.surfaceElevated,
     borderWidth: 1,
-    borderColor: colors.border,
+    borderColor: colors.borderSubtle,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
     gap: 8,
   },
-  hint: {
-    color: colors.textMuted,
-    fontSize: 11,
-    lineHeight: 15,
-  },
   errorText: {
     color: colors.accent,
-    fontSize: 11,
+    fontSize: 12,
     fontWeight: '600',
   },
 });

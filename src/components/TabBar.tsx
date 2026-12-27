@@ -3,18 +3,22 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { colors, spacing } from '../theme/colors';
 
-export type TabKey = 'remote' | 'apps' | 'inputs' | 'devices';
+export type TabKey = 'remote' | 'apps' | 'devices';
 
 interface TabBarProps {
   activeTab: TabKey;
   onSelect: (tab: TabKey) => void;
 }
 
-const TABS: { key: TabKey; label: string; icon: keyof typeof Ionicons.glyphMap }[] = [
-  { key: 'remote', label: 'Remote', icon: 'game-controller-outline' },
-  { key: 'apps', label: 'Apps', icon: 'grid-outline' },
-  { key: 'inputs', label: 'Inputs', icon: 'hardware-chip-outline' },
-  { key: 'devices', label: 'TVs', icon: 'tv-outline' },
+const TABS: {
+  key: TabKey;
+  label: string;
+  icon: keyof typeof Ionicons.glyphMap;
+  activeIcon: keyof typeof Ionicons.glyphMap;
+}[] = [
+  { key: 'remote', label: 'Remote', icon: 'radio-button-on-outline', activeIcon: 'radio-button-on' },
+  { key: 'apps', label: 'Apps', icon: 'grid-outline', activeIcon: 'grid' },
+  { key: 'devices', label: 'TVs', icon: 'tv-outline', activeIcon: 'tv' },
 ];
 
 export const TabBar: React.FC<TabBarProps> = ({ activeTab, onSelect }) => {
@@ -23,15 +27,11 @@ export const TabBar: React.FC<TabBarProps> = ({ activeTab, onSelect }) => {
       {TABS.map((tab) => {
         const active = tab.key === activeTab;
         return (
-          <Pressable
-            key={tab.key}
-            style={styles.tab}
-            onPress={() => onSelect(tab.key)}
-          >
+          <Pressable key={tab.key} style={styles.tab} onPress={() => onSelect(tab.key)}>
             <Ionicons
-              name={tab.icon}
+              name={active ? tab.activeIcon : tab.icon}
               size={22}
-              color={active ? colors.accent : colors.textMuted}
+              color={active ? colors.textPrimary : colors.textMuted}
             />
             <Text style={[styles.label, active && styles.labelActive]}>{tab.label}</Text>
           </Pressable>
@@ -44,9 +44,9 @@ export const TabBar: React.FC<TabBarProps> = ({ activeTab, onSelect }) => {
 const styles = StyleSheet.create({
   bar: {
     flexDirection: 'row',
-    backgroundColor: colors.surface,
+    backgroundColor: colors.bg,
     borderTopWidth: 1,
-    borderTopColor: colors.border,
+    borderTopColor: colors.borderSubtle,
     paddingTop: spacing.sm,
     paddingBottom: spacing.sm,
   },
@@ -54,16 +54,16 @@ const styles = StyleSheet.create({
     flex: 1,
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 3,
-    paddingVertical: 4,
+    gap: 4,
+    paddingVertical: 6,
   },
   label: {
     color: colors.textMuted,
     fontSize: 11,
-    fontWeight: '600',
+    fontWeight: '500',
   },
   labelActive: {
-    color: colors.accent,
+    color: colors.textPrimary,
     fontWeight: '700',
   },
 });
