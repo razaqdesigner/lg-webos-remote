@@ -37,7 +37,8 @@
             "usesCleartextTraffic": true
           }
         }
-      ]
+      ],
+      "./plugins/withLgWebosNative"
     ]
   }
 }

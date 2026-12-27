@@ -47,6 +47,8 @@ export class LGWebOSClient {
   private pendingRequests = new Map<string, PendingRequest>();
   private callbacks: WebOSClientCallbacks;
   private pointerReady = false;
+  private openedOnce = false;
+  private fallbackTried = false;
 
   constructor(callbacks: WebOSClientCallbacks) {
     this.callbacks = callbacks;
@@ -65,9 +67,11 @@ export class LGWebOSClient {
     return this.ws !== null && this.ws.readyState === WebSocket.OPEN;
   }
 
-  public connect(profile: TVProfile): void {
+  public connect(profile: TVProfile, isFallback = false): void {
     this.disconnect();
     this.activeProfile = profile;
+    this.openedOnce = false;
+    this.fallbackTried = isFallback;
     const directUrl = buildWebOSUrl(profile);
     const url = buildBridgedUrl(directUrl, profile.bridgeUrl);
 
@@ -76,7 +80,21 @@ export class LGWebOSClient {
         ? `Opening via Bridge -> ${directUrl}`
         : `Opening WebSocket -> ${directUrl}`
     );
-    this.callbacks.onStatusChange('connecting', `Connecting to ${directUrl}...`);
+    this.callbacks.onStatusChange('connecting', `Connecting to ${profile.name}...`);
+
+    const tryAlternatePort = (): boolean => {
+      if (this.fallbackTried || this.openedOnce || profile.bridgeUrl) return false;
+      const altSecure = !profile.secure;
+      const altPort = altSecure ? 3001 : 3000;
+      const altProfile: TVProfile = {
+        ...profile,
+        secure: altSecure,
+        port: altPort,
+      };
+      this.log(`Retrying automatically on ${altSecure ? 'wss' : 'ws'}://${profile.ip}:${altPort}...`);
+      this.connect(altProfile, true);
+      return true;
+    };
 
     try {
       const socket = new WebSocket(url);
@@ -84,16 +102,18 @@ export class LGWebOSClient {
 
       this.connectTimer = setTimeout(() => {
         if (this.ws !== socket || socket.readyState === WebSocket.OPEN) return;
-        this.log(`Connection timed out after ${CONNECT_TIMEOUT_MS / 1000}s on ${url}`);
+        this.log(`Connection timed out after ${CONNECT_TIMEOUT_MS / 1000}s on ${directUrl}`);
         this.cleanupSockets();
+        if (tryAlternatePort()) return;
         this.callbacks.onStatusChange(
           'error',
-          `Timed out reaching ${url}. Check TV IP, same Wi-Fi, or try toggling Port 3000/3001.`
+          `Could not reach ${profile.name}. Make sure your phone and TV are on the same Wi-Fi.`
         );
       }, CONNECT_TIMEOUT_MS);
 
       socket.onopen = () => {
         if (this.ws !== socket) return;
+        this.openedOnce = true;
         this.clearConnectTimer();
         const regId = this.nextId('reg');
         this.registerMsgId = regId;
@@ -130,10 +150,11 @@ export class LGWebOSClient {
             ? maybeErr.message
             : 'WebSocket network/TLS error';
         this.log(`Socket error: ${detail}`);
-        const tlsHint = profile.secure
-          ? ' (Port 3001 uses a self-signed TV cert which Expo Go may reject — try Port 3000 first.)'
-          : ' (Check TV IP, same Wi-Fi, and "TV On With Mobile" / "LG Connect Apps".)';
-        this.callbacks.onStatusChange('error', `${detail}${tlsHint}`);
+        if (tryAlternatePort()) return;
+        this.callbacks.onStatusChange(
+          'error',
+          `Could not connect to ${profile.name}. Check that TV is powered on and on the same Wi-Fi.`
+        );
       };
 
       socket.onclose = (event) => {
@@ -142,12 +163,14 @@ export class LGWebOSClient {
         const reason = event?.reason ? ` (${event.reason})` : '';
         this.log(`Socket closed: code ${event?.code ?? '?'}${reason}`);
         this.cleanupSockets();
-        this.callbacks.onStatusChange('disconnected', `Disconnected (code ${event?.code ?? '?'})`);
+        if (!this.openedOnce && tryAlternatePort()) return;
+        this.callbacks.onStatusChange('disconnected', `Disconnected from ${profile.name}`);
       };
     } catch (err) {
       this.clearConnectTimer();
       const reason = err instanceof Error ? err.message : 'Failed to open WebSocket';
       this.log(`Connect exception: ${reason}`);
+      if (tryAlternatePort()) return;
       this.callbacks.onStatusChange('error', reason);
     }
   }

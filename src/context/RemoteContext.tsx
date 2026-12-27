@@ -60,6 +60,7 @@ interface RemoteContextValue {
   connectionLogs: string[];
   selectTV: (id: string) => void;
   addTV: (tv: Omit<TVProfile, 'id'>) => void;
+  connectDiscoveredTV: (tv: Omit<TVProfile, 'id'>) => void;
   updateTV: (tv: TVProfile) => void;
   deleteTV: (id: string) => void;
   clearPairingKey: (id: string) => void;
@@ -239,6 +240,48 @@ export const RemoteProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     setActiveTVId(newTV.id);
     void saveActiveTVId(newTV.id);
   }, []);
+
+  const connectDiscoveredTV = useCallback(
+    (discovered: Omit<TVProfile, 'id'>) => {
+      const existing = tvs.find((t) => t.ip.trim() === discovered.ip.trim());
+      if (existing) {
+        const updated: TVProfile = {
+          ...existing,
+          name: discovered.name || existing.name,
+          port: discovered.port,
+          secure: discovered.secure,
+          bridgeUrl: undefined,
+        };
+        setTvs((prev) => {
+          const next = prev.map((t) => (t.id === existing.id ? updated : t));
+          void saveTVs(next);
+          return next;
+        });
+        setActiveTVId(existing.id);
+        void saveActiveTVId(existing.id);
+        setDemoMode(false);
+        clientRef.current?.connect(updated);
+        return;
+      }
+
+      const newTV: TVProfile = {
+        ...discovered,
+        id: `tv_${Date.now()}`,
+        bridgeUrl: undefined,
+      };
+      setTvs((prev) => {
+        const filtered = prev.filter((t) => t.id !== 'living-room-lg');
+        const next = [...filtered, newTV];
+        void saveTVs(next);
+        return next;
+      });
+      setActiveTVId(newTV.id);
+      void saveActiveTVId(newTV.id);
+      setDemoMode(false);
+      clientRef.current?.connect(newTV);
+    },
+    [tvs]
+  );
 
   const updateTV = useCallback((tv: TVProfile) => {
     setTvs((prev) => {
@@ -516,6 +559,7 @@ export const RemoteProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       connectionLogs,
       selectTV,
       addTV,
+      connectDiscoveredTV,
       updateTV,
       deleteTV,
       clearPairingKey,
@@ -559,6 +603,7 @@ export const RemoteProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       connectionLogs,
       selectTV,
       addTV,
+      connectDiscoveredTV,
       updateTV,
       deleteTV,
       clearPairingKey,
